@@ -695,7 +695,12 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
                             />
                         </div>
                         <template v-if="documentReady">
-                            <section v-show="!reading" class="write-panel" :aria-label="t('notes.editorRegion')">
+                            <section
+                                v-show="!reading"
+                                class="write-panel"
+                                :aria-label="t('notes.editorRegion')"
+                                :data-pet-keys="sealed ? undefined : ''"
+                            >
                                 <MarkdownEditor
                                     :key="openedId"
                                     ref="editor"

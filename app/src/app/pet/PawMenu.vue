@@ -48,12 +48,12 @@ onMounted(() => {
         @click.self="emit('select')"
     >
         <svg class="orbit" viewBox="0 0 336 336" aria-hidden="true">
-            <circle cx="168" cy="168" r="108" />
+            <circle cx="168" cy="168" r="117" />
             <path
                 v-for="i in 6"
                 :key="i"
                 :transform="`rotate(${i * 60} 168 168)`"
-                d="M276 161 Q277 167 282 168 Q277 169 276 175 Q275 169 270 168 Q275 167 276 161Z"
+                d="M285 161 Q286 167 291 168 Q286 169 285 175 Q284 169 279 168 Q284 167 285 161Z"
             />
         </svg>
         <button
@@ -134,13 +134,13 @@ onMounted(() => {
 }
 .paw {
     --angle: calc(var(--i) * 60deg);
-    --dx: calc(sin(var(--angle)) * 32cqmin);
-    --dy: calc(cos(var(--angle)) * -32cqmin);
+    --dx: calc(sin(var(--angle)) * 35cqmin);
+    --dy: calc(cos(var(--angle)) * -35cqmin);
     --tilt: calc(sin(var(--angle)) * 8deg);
     position: absolute;
     top: calc(50% + var(--dy));
     left: calc(50% + var(--dx));
-    width: 25.75%;
+    width: 24.5%;
     aspect-ratio: 96 / 88;
     translate: -50% -50%;
     border: none;

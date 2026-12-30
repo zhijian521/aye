@@ -2,7 +2,7 @@ use crate::agent::chat::{validate_attachments, Attachment};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::sync::atomic::{AtomicI8, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -11,11 +11,13 @@ use tauri::{
 };
 use windows::Win32::Foundation::HWND;
 
+mod editor;
 pub mod reminder;
+use editor::{Focus, Probe};
 
 const PET: &str = "pet";
-const SIZE: f64 = 88.0;
-const MENU_SIZE: f64 = 288.0;
+const SIZE: f64 = 112.0;
+const MENU_SIZE: f64 = 300.0;
 // At an edge the ring can shift by half the difference on either axis.
 const CANVAS: f64 = MENU_SIZE * 2.0 - SIZE;
 type Point = PhysicalPosition<i32>;
@@ -38,20 +40,178 @@ fn dock(x: i32, left: i32, width: u32, size: u32, scale: f64) -> (i32, i8) {
     }
 }
 
-fn is_idle() -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Activity {
+    Rest,
+    Clear,
+    Input,
+    Control(&'static str),
+    Left,
+    Right,
+    Both,
+}
+
+fn activity(previous: &mut Option<u32>, tick: Option<u32>, left: bool, right: bool) -> Activity {
+    let changed = previous.is_some() && tick.is_some() && *previous != tick;
+    *previous = tick;
+    match (left, right) {
+        (true, true) => Activity::Both,
+        (true, false) => Activity::Left,
+        (false, true) => Activity::Right,
+        _ if changed => Activity::Input,
+        _ => Activity::Rest,
+    }
+}
+
+fn external_window() -> Option<(usize, u32)> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let window = unsafe { GetForegroundWindow() };
+    let mut pid = 0;
+    if window.is_invalid()
+        || unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) } == 0
+        || pid == 0
+        || pid == std::process::id()
+    {
+        return None;
+    }
+    Some((window.0 as usize, pid))
+}
+
+fn external_control(same_window: bool, event: Activity) -> Activity {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_BACK, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE,
+        VK_TAB, VK_UP,
+    };
+    if same_window && event == Activity::Rest {
+        return event;
+    }
+    let controls = [
+        (VK_LEFT, "ArrowLeft"),
+        (VK_RIGHT, "ArrowRight"),
+        (VK_UP, "ArrowUp"),
+        (VK_DOWN, "ArrowDown"),
+        (VK_BACK, "Backspace"),
+        (VK_RETURN, "Enter"),
+        (VK_SPACE, "Space"),
+        (VK_TAB, "Tab"),
+        (VK_ESCAPE, "Escape"),
+    ];
+    // Drain every control together. Only use a recent-tap hint with a fresh input
+    // pulse in the same foreground window. The hint alone is not reliable.
+    let states = controls.map(|(key, name)| (name, unsafe { GetAsyncKeyState(i32::from(key.0)) }));
+    if event != Activity::Input || !same_window {
+        return event;
+    }
+    control_feedback(states)
+}
+
+fn control_feedback(states: impl IntoIterator<Item = (&'static str, i16)>) -> Activity {
+    let mut pressed = states
+        .into_iter()
+        .filter(|(_, state)| *state < 0 || state & 1 != 0);
+    match (pressed.next(), pressed.next()) {
+        (Some((code, _)), None) => Activity::Control(code),
+        _ => Activity::Input,
+    }
+}
+
+// Only called after the opt-in and a successful editor check. Consume stale
+// tap hints on focus changes without ever displaying them in another editor.
+fn character_feedback(focus: Focus, event: Activity, continuous: bool) -> Activity {
+    use windows::Win32::UI::Input::KeyboardAndMouse::*;
+    if focus == Focus::Unknown {
+        return event;
+    }
+    let keys = [
+        (VK_A, "KeyA"),
+        (VK_B, "KeyB"),
+        (VK_C, "KeyC"),
+        (VK_D, "KeyD"),
+        (VK_E, "KeyE"),
+        (VK_F, "KeyF"),
+        (VK_G, "KeyG"),
+        (VK_H, "KeyH"),
+        (VK_I, "KeyI"),
+        (VK_J, "KeyJ"),
+        (VK_K, "KeyK"),
+        (VK_L, "KeyL"),
+        (VK_M, "KeyM"),
+        (VK_N, "KeyN"),
+        (VK_O, "KeyO"),
+        (VK_P, "KeyP"),
+        (VK_Q, "KeyQ"),
+        (VK_R, "KeyR"),
+        (VK_S, "KeyS"),
+        (VK_T, "KeyT"),
+        (VK_U, "KeyU"),
+        (VK_V, "KeyV"),
+        (VK_W, "KeyW"),
+        (VK_X, "KeyX"),
+        (VK_Y, "KeyY"),
+        (VK_Z, "KeyZ"),
+        (VK_0, "Digit0"),
+        (VK_1, "Digit1"),
+        (VK_2, "Digit2"),
+        (VK_3, "Digit3"),
+        (VK_4, "Digit4"),
+        (VK_5, "Digit5"),
+        (VK_6, "Digit6"),
+        (VK_7, "Digit7"),
+        (VK_8, "Digit8"),
+        (VK_9, "Digit9"),
+        (VK_OEM_MINUS, "Minus"),
+        (VK_OEM_PLUS, "Equal"),
+        (VK_OEM_4, "BracketLeft"),
+        (VK_OEM_6, "BracketRight"),
+        (VK_OEM_5, "Backslash"),
+        (VK_OEM_1, "Semicolon"),
+        (VK_OEM_7, "Quote"),
+        (VK_OEM_COMMA, "Comma"),
+        (VK_OEM_PERIOD, "Period"),
+        (VK_OEM_2, "Slash"),
+    ];
+    let states = keys.map(|(key, code)| (code, unsafe { GetAsyncKeyState(i32::from(key.0)) }));
+    editor_feedback(focus, event, continuous, &states)
+}
+
+fn editor_feedback(
+    focus: Focus,
+    event: Activity,
+    continuous: bool,
+    states: &[(&'static str, i16)],
+) -> Activity {
+    if focus != Focus::Same || !continuous || event != Activity::Input {
+        return event;
+    }
+    // A held key takes precedence over an earlier, already released key.
+    if states.iter().any(|(_, value)| *value < 0) {
+        return control_feedback(states.iter().copied().filter(|(_, value)| *value < 0));
+    }
+    control_feedback(states.iter().copied())
+}
+
+fn sample_input(pet: &mut Shortcuts) -> (bool, Activity) {
     use windows::Win32::{
         System::SystemInformation::GetTickCount,
-        UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
+        UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON, VK_RBUTTON,
+        },
     };
     let mut info = LASTINPUTINFO {
         cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
         dwTime: 0,
     };
-    // Only the idle flag crosses IPC. Both timestamps are wrapping millisecond counters.
-    unsafe {
-        GetLastInputInfo(&mut info).as_bool()
-            && (60_000..=i32::MAX as u32).contains(&GetTickCount().wrapping_sub(info.dwTime))
-    }
+    let tick = unsafe { GetLastInputInfo(&mut info) }
+        .as_bool()
+        .then_some(info.dwTime);
+    let idle = tick.is_some_and(|time| {
+        (60_000..=i32::MAX as u32).contains(&unsafe { GetTickCount() }.wrapping_sub(time))
+    });
+    let left = unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } < 0;
+    let right = unsafe { GetAsyncKeyState(i32::from(VK_RBUTTON.0)) } < 0;
+    let event = activity(&mut pet.last_input, tick, left, right);
+    (idle, event)
 }
 
 #[derive(Deserialize)]
@@ -94,8 +254,12 @@ impl Layout {
             .min(available.width)
             .min(available.height);
         let shift = |pos: i32, start, extent| {
-            let ideal = pos + ((CANVAS * scale - f64::from(edge)) / 2.0).round() as i32;
-            f64::from(fit(start, extent, edge, Some(ideal), 0) - ideal) / scale
+            // Keep the half-pixel remainder when the canvas and menu have different
+            // parity at 125% DPI. Rounding both offsets can clip the outermost pixel.
+            let centered = (CANVAS * scale - f64::from(edge)) / 2.0;
+            let ideal = pos + centered.round() as i32;
+            let fitted = fit(start, extent, edge, Some(ideal), 0);
+            (f64::from(fitted - pos) - centered) / scale
         };
         Self {
             x: shift(origin.x, area.x, available.width),
@@ -161,12 +325,24 @@ pub struct MenuView {
 
 #[derive(Default)]
 struct Shortcuts {
+    last_input: Option<u32>,
+    foreground: Option<(usize, u32)>,
+    probe: Option<Arc<Probe>>,
+    editor_ready: bool,
+    last_cursor: Option<(i32, i32)>,
     labels: Option<MenuLabels>,
     reminder: Option<reminder::Notice>,
     layout: Option<Layout>,
 }
 
 impl Shortcuts {
+    fn reset_input(&mut self) {
+        self.last_input = None;
+        self.foreground = None;
+        self.editor_ready = false;
+        self.last_cursor = None;
+    }
+
     fn collapse(&mut self, pet: &WebviewWindow) -> tauri::Result<()> {
         if self.layout.is_some() {
             Layout::CAT.clip(pet.hwnd()?, pet.scale_factor()?)?;
@@ -495,7 +671,12 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     }
 }
 
-fn configure(app: &AppHandle, enabled: bool, labels: Labels) -> tauri::Result<()> {
+async fn configure(
+    app: &AppHandle,
+    enabled: bool,
+    labels: Labels,
+    external_keys: bool,
+) -> tauri::Result<()> {
     if !enabled {
         if let Some(pet) = app.get_webview_window(PET) {
             pet.destroy()?;
@@ -504,7 +685,16 @@ fn configure(app: &AppHandle, enabled: bool, labels: Labels) -> tauri::Result<()
         *app.state::<Mutex<Shortcuts>>().lock().unwrap() = Shortcuts::default();
         return Ok(());
     }
-    app.state::<Mutex<Shortcuts>>().lock().unwrap().labels = Some(labels.menu);
+    let state = app.state::<Mutex<Shortcuts>>();
+    let probe = if external_keys {
+        let current = state.lock().unwrap().probe.clone();
+        Some(match current {
+            Some(probe) => probe,
+            None => Arc::new(Probe::start().await?),
+        })
+    } else {
+        None
+    };
     let open = MenuItem::with_id(app, "pet-open", labels.open, true, None::<&str>)?;
     let reset = MenuItem::with_id(app, "pet-reset", labels.reset, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "pet-quit", labels.quit, true, None::<&str>)?;
@@ -527,6 +717,13 @@ fn configure(app: &AppHandle, enabled: bool, labels: Labels) -> tauri::Result<()
             return Err(error);
         }
     }
+    // Publish the preference only after all fallible setup has succeeded.
+    let mut pet = state.lock().unwrap();
+    pet.labels = Some(labels.menu);
+    if pet.probe.is_some() != probe.is_some() {
+        pet.reset_input();
+    }
+    pet.probe = probe;
     Ok(())
 }
 
@@ -535,11 +732,14 @@ pub async fn configure_pet(
     window: WebviewWindow,
     enabled: bool,
     labels: Labels,
+    external_keys: bool,
 ) -> Result<(), String> {
     if window.label() != "main" {
         return Err("main window required".into());
     }
-    configure(window.app_handle(), enabled, labels).map_err(|error| error.to_string())
+    configure(window.app_handle(), enabled, labels, external_keys)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -551,33 +751,164 @@ pub fn open_pet_main(window: WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn pet_gaze(window: WebviewWindow) -> Result<(f64, f64, bool, i8), ()> {
+pub async fn pet_gaze(
+    window: WebviewWindow,
+    restart: Option<bool>,
+) -> Result<(f64, f64, bool, i8, Activity), ()> {
     if window.label() != PET {
         return Err(());
     }
     let cursor = window.cursor_position().map_err(|_| ())?;
     let origin = window.inner_position().map_err(|_| ())?;
     let scale = window.scale_factor().map_err(|_| ())?;
-    let layout = window
-        .state::<Mutex<Shortcuts>>()
-        .lock()
-        .map_err(|_| ())?
-        .layout
-        .unwrap_or(Layout::CAT);
+    let state = window.state::<Mutex<Shortcuts>>();
+    let (layout, idle, mut activity, target, check) = {
+        let mut pet = state.lock().map_err(|_| ())?;
+        if restart == Some(true) {
+            pet.reset_input();
+        }
+        let (idle, event) = sample_input(&mut pet);
+        let target = if pet.layout.is_none() && pet.last_input.is_some() {
+            external_window()
+        } else {
+            None
+        };
+        let changed = pet.foreground != target;
+        pet.foreground = target;
+        let point = (cursor.x as i32, cursor.y as i32);
+        let steady = pet.last_cursor.replace(point) == Some(point);
+        let mut action = event;
+        let mut check = None;
+        if let Some((_, pid)) = target {
+            action = external_control(!changed, event);
+            if changed || (event == Activity::Input && steady) {
+                check = pet.probe.clone().map(|probe| (probe, pid));
+            }
+        }
+        if changed || matches!(event, Activity::Left | Activity::Right | Activity::Both) {
+            pet.editor_ready = false;
+            if changed && matches!(action, Activity::Input | Activity::Rest) {
+                action = Activity::Clear;
+            }
+        }
+        (
+            pet.layout.unwrap_or(Layout::CAT),
+            idle,
+            action,
+            target,
+            check,
+        )
+    };
+    if let Some((probe, pid)) = check {
+        let focus = probe.check(pid).await;
+        let mut pet = state.lock().map_err(|_| ())?;
+        if pet.layout.is_none()
+            && pet
+                .probe
+                .as_ref()
+                .is_some_and(|current| Arc::ptr_eq(current, &probe))
+            && pet.foreground == target
+            && external_window() == target
+        {
+            let ready = std::mem::replace(&mut pet.editor_ready, focus != Focus::Unknown);
+            activity = character_feedback(focus, activity, ready);
+            if ready && focus != Focus::Same && activity == Activity::Input {
+                activity = Activity::Clear;
+            }
+        } else {
+            // A normal window switch must not trigger the webview's error backoff.
+            activity = Activity::Clear;
+        }
+    }
+    if target.is_some() && external_window() != target {
+        activity = Activity::Clear;
+    }
     let relative = |coordinate: f64, start: i32, shift: f64| {
         ((coordinate - f64::from(start)) / scale - CANVAS / 2.0 - shift) / SIZE
     };
     Ok((
         relative(cursor.x, origin.x, layout.x),
         relative(cursor.y, origin.y, layout.y) + 0.03,
-        is_idle(),
+        idle,
         window.state::<Dock>().0.load(Ordering::Relaxed),
+        activity,
     ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resuming_sampling_discards_the_old_editor_and_input_pulse() {
+        let mut pet = Shortcuts {
+            last_input: Some(42),
+            foreground: Some((1, 7)),
+            editor_ready: true,
+            last_cursor: Some((0, 0)),
+            ..Default::default()
+        };
+        pet.reset_input();
+        assert_eq!(pet.foreground, None);
+        assert_eq!(pet.last_cursor, None);
+        assert!(!pet.editor_ready);
+        assert_eq!(
+            activity(&mut pet.last_input, Some(43), false, false),
+            Activity::Rest
+        );
+    }
+
+    #[test]
+    fn controls_accept_a_single_press_or_short_tap_and_never_guess_a_chord() {
+        use Activity::*;
+        assert_eq!(
+            control_feedback([("Tab", 0), ("Space", i16::MIN)]),
+            Control("Space")
+        );
+        assert_eq!(control_feedback([("ArrowLeft", 1)]), Control("ArrowLeft"));
+        assert_eq!(control_feedback([("Enter", 0)]), Input);
+        assert_eq!(control_feedback([("Enter", 1), ("Space", -1)]), Input);
+        assert_eq!(
+            serde_json::to_string(&Control("Tab")).unwrap(),
+            r#"{"control":"Tab"}"#
+        );
+    }
+
+    #[test]
+    fn external_characters_require_continuous_verified_focus_and_a_fresh_pulse() {
+        use Activity::*;
+        let tap = [("KeyA", 1)];
+        for focus in [Focus::Unknown, Focus::New] {
+            assert_eq!(editor_feedback(focus, Input, true, &tap), Input);
+        }
+        assert_eq!(editor_feedback(Focus::Same, Input, false, &tap), Input);
+        for event in [Clear, Rest, Left, Control("Tab")] {
+            assert_eq!(editor_feedback(Focus::Same, event, true, &tap), event);
+        }
+        let feedback =
+            |states: &[(&'static str, i16)]| editor_feedback(Focus::Same, Input, true, states);
+        assert_eq!(feedback(&tap), Control("KeyA"));
+        assert_eq!(feedback(&[("KeyA", 1), ("KeyB", -1)]), Control("KeyB"));
+        assert_eq!(feedback(&[("KeyA", -1), ("KeyB", -1)]), Input);
+        assert_eq!(feedback(&[("Digit5", 1)]), Control("Digit5"));
+        assert_eq!(feedback(&[("Comma", -1)]), Control("Comma"));
+    }
+
+    #[test]
+    fn activity_only_pulses_on_new_input_and_mouse_holds_take_priority() {
+        use Activity::*;
+        let mut previous = None;
+        let mut sample = |time, left, right| activity(&mut previous, time, left, right);
+        assert_eq!(sample(Some(u32::MAX), false, false), Rest);
+        assert_eq!(sample(Some(0), false, false), Input);
+        assert_eq!(sample(Some(0), false, false), Rest);
+        assert_eq!(sample(Some(1), true, false), Left);
+        assert_eq!(sample(Some(1), true, false), Left);
+        assert_eq!(sample(Some(2), true, true), Both);
+        assert_eq!(sample(Some(3), false, true), Right);
+        assert_eq!(sample(None, false, false), Rest);
+        assert_eq!(sample(Some(4), false, false), Rest);
+    }
 
     #[test]
     fn preview_rejects_paths_binary_text_and_external_images() {
@@ -650,7 +981,7 @@ mod tests {
                 1.0,
             );
             // The cat and the wider bubble form a single non-rectangular region.
-            for [left, top, right, bottom] in [[126, 80, 362, 200], [208, 288, 444, 408]] {
+            for [left, top, right, bottom] in [[126, 68, 362, 188], [208, 300, 444, 420]] {
                 Layout::CAT
                     .clip_with(hwnd, 1.0, Some([left, top, right, bottom]))
                     .unwrap();
@@ -685,7 +1016,7 @@ mod tests {
     fn opening_the_ring_never_changes_the_saved_cat_origin() {
         let area = Point::new(-1920, 40);
         let available = PhysicalSize::new(1920, 1000);
-        for scale in [1.0, 1.25, 1.5, 2.0] {
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.25] {
             let size = (SIZE * scale).round() as i32;
             for cat in [area, Point::new(-size, 1040 - size), Point::new(-1000, 480)] {
                 let origin = canvas_origin(cat, scale);

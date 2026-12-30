@@ -13,35 +13,25 @@ body {
     --pet-pink: #ffcfc2;
     --pet-gold: #fed43e;
     --pet-tint: var(--zj-button-primary-surface);
-    --pet-coat-light: color-mix(in srgb, var(--pet-tint) 78%, var(--aye-rail));
-    --pet-coat-dark: color-mix(in srgb, var(--aye-rail) 68%, black);
+    --pet-coat-light: color-mix(in srgb, var(--pet-tint) 20%, #626376);
+    --pet-coat-mid: color-mix(in srgb, var(--pet-tint) 12%, #343442);
+    --pet-coat-dark: #12121e;
     --pet-edge: color-mix(in srgb, var(--zj-select-menu) 34%, white);
     --pet-eye: color-mix(in srgb, var(--pet-gold) 73%, var(--aye-rail-key));
     --pet-bean: color-mix(in srgb, var(--pet-pink) 72%, var(--zj-status-danger-ink));
 }
 :root[data-aye-mode='dark'] body {
-    --pet-coat-light: color-mix(in srgb, var(--pet-tint) 38%, var(--aye-rail));
-    --pet-coat-dark: color-mix(in srgb, var(--zj-select-menu) 72%, black);
+    --pet-coat-light: color-mix(in srgb, var(--pet-tint) 24%, #777689);
     --pet-edge: color-mix(in srgb, var(--pet-tint) 62%, white);
     --pet-eye: color-mix(in srgb, var(--pet-tint) 81%, white);
     --pet-bean: color-mix(in srgb, var(--pet-pink) 85%, var(--zj-select-menu));
-}
-.pet-colors {
-    position: absolute;
-    pointer-events: none;
-}
-.pet-colors stop:first-child {
-    stop-color: var(--pet-coat-light);
-}
-.pet-colors stop:last-child {
-    stop-color: var(--pet-coat-dark);
 }
 .pet {
     position: relative;
     z-index: 1;
     display: block;
-    width: 88px;
-    height: 88px;
+    width: 112px;
+    height: 112px;
     translate: 0 0;
     overflow: clip;
     padding: 0;
@@ -75,10 +65,7 @@ body {
     height: 100%;
     pointer-events: none;
 }
-.ground {
-    opacity: 0.16;
-}
-/* At 88px, 12 units in the logo are about one CSS pixel. */
+/* At 112px, 9 units in the illustration are about one CSS pixel. */
 .outline {
     display: inline;
     stroke: var(--pet-edge);
@@ -86,27 +73,9 @@ body {
     stroke-linejoin: round;
     opacity: 0.9;
 }
-#aye-cat-head,
-.cat g:is(.ear-left, .ear-right) path,
-.paws + path {
-    fill: url(#pet-coat);
-}
-.cat path:is(.ear-left, .ear-right) {
-    fill: var(--pet-bean);
-    opacity: 0.92;
-}
-.paws,
-.paws + path + path,
-.whiskers {
-    fill: var(--pet-edge);
-}
-.paws {
-    stroke: var(--pet-edge);
-    stroke-width: 5;
-}
 .whiskers {
     stroke: var(--pet-edge);
-    stroke-width: 7;
+    stroke-width: 13;
 }
 .eye > path:nth-child(2) {
     fill: var(--pet-eye);
@@ -114,16 +83,27 @@ body {
 .lids {
     stroke: var(--pet-eye);
 }
-.face > path {
-    fill: var(--pet-pink);
-}
 .pupils {
-    stroke: black;
-    stroke-width: 4;
+    fill: url(#glass);
+}
+.mouse-left,
+.mouse-right {
+    fill: url(#porcelain);
+}
+.key-light,
+.key-pop {
+    opacity: 0;
+}
+.key-pop text {
+    font-family: var(--zj-font), 'Segoe UI Symbol', sans-serif;
+    font-weight: 400;
+}
+.key-bed rect {
+    stroke: #756b86;
+    stroke-width: 3px;
 }
 @media (forced-colors: active) {
-    .pet svg,
-    .pet-colors {
+    .pet svg {
         forced-color-adjust: none;
     }
 }
@@ -165,10 +145,10 @@ body {
     initial-value: 0%;
 }
 .cat {
-    transform-origin: 512px 942px;
+    transform-origin: 512px 744px;
 }
 .eyes {
-    transform-origin: 510px 485px;
+    transform-origin: 512px 436px;
 }
 @media (prefers-reduced-motion: no-preference) {
     .pet {
@@ -185,6 +165,7 @@ body {
         --offset: 43%;
     }
     .pet:has(+ #pet-notice .bubble) svg,
+    .pet[data-key] svg,
     .pet:focus-visible svg,
     .pet:active svg,
     .pet[data-drop] svg,
@@ -199,9 +180,79 @@ body {
         );
         transition: --lift 220ms ease-out;
     }
+    .head-turn {
+        transform-origin: 512px 684px;
+        transform: translate(var(--head-x), var(--head-y)) rotate(var(--tilt)) scaleY(0.965);
+        transition: transform 190ms ease-out;
+    }
     .face {
-        transform: translateY(calc(-20px * var(--lift)));
-        transition: --lift 230ms ease-out;
+        transform: translate(var(--face-x), calc(var(--face-y) - 20px * var(--lift)));
+        transition:
+            transform 125ms ease-out,
+            --lift 230ms ease-out;
+    }
+    .mouse-hand {
+        transform: translate(var(--mouse-x, 0px), var(--mouse-y, 0px));
+        transition: transform 110ms ease-out;
+    }
+    .mouse-paw,
+    .mouse-left,
+    .mouse-right {
+        transition: transform 65ms ease-out;
+    }
+    [data-button] .mouse-paw {
+        transform: translateY(40px);
+    }
+    [data-button='left'] .mouse-left,
+    [data-button='right'] .mouse-right,
+    [data-button='both'] :is(.mouse-left, .mouse-right) {
+        fill: var(--pet-bean);
+        transform: translateY(18px);
+    }
+    .typing-paw {
+        transform-origin: 511px 647px;
+        transition:
+            translate 90ms ease-out,
+            scale 90ms ease-out;
+    }
+    [data-tap] .typing-paw {
+        animation: type-key 190ms ease-out forwards;
+    }
+    .pet[data-tap]:not([data-key]) .key-bed rect {
+        fill: color-mix(in srgb, var(--pet-eye) 55%, white);
+        stroke: var(--pet-eye);
+    }
+    .pet[data-tap]:not([data-key]) .typing-paw {
+        translate: -60px 88px;
+        scale: 0.9;
+    }
+    [data-highlight] .typing-paw {
+        translate: var(--paw-x) var(--paw-y);
+        scale: 0.88;
+    }
+    [data-highlight] .key-light,
+    [data-key] .key-pop {
+        opacity: 1;
+    }
+    .key-light {
+        transition: opacity 70ms ease-out;
+    }
+    .key-pop {
+        translate: 0 34px;
+    }
+    [data-key] .key-pop {
+        transition:
+            opacity 100ms ease-out,
+            translate 130ms ease-out;
+        translate: 0 0;
+    }
+    [data-highlight] .tap-key {
+        animation: sink-key 190ms ease-out forwards;
+    }
+    .pet:is([aria-expanded='true'], [data-mood='carried'], [data-drop])
+        :is(.mouse-hand, .mouse-paw, .typing-paw, .tap-key) {
+        transform: none;
+        animation: none;
     }
     .eyes {
         transform: scaleY(var(--lid));
@@ -210,7 +261,7 @@ body {
         animation: blink 5.2s linear infinite;
     }
     .eye {
-        transform-origin: 512px 490px;
+        transform-origin: 512px 436px;
         transform: scaleY(var(--openness));
         transition: --openness 190ms ease;
     }
@@ -218,17 +269,17 @@ body {
         transition: transform 85ms ease-out;
     }
     .pupil-left {
-        transform-origin: 383px 474px;
+        transform-origin: 352px 426px;
     }
     .pupil-right {
-        transform-origin: 735px 478px;
+        transform-origin: 752px 426px;
     }
     .pupils path {
         transform: scale(var(--dilation), 1);
         transition: --dilation 220ms ease;
     }
     [data-near] .pupils path {
-        --dilation: 1.75;
+        --dilation: 1.22;
     }
     [data-near] .face {
         --lift: 1;
@@ -266,7 +317,7 @@ body {
         opacity: 1;
     }
     [data-mood='happy'] .lids {
-        transform-origin: 512px 490px;
+        transform-origin: 512px 436px;
         transform: scaleY(-1);
         transition-delay: 105ms;
     }
@@ -309,10 +360,30 @@ body {
         --openness: 1.25;
     }
     [data-mood='carried'] .pupils path {
-        --dilation: 2;
+        --dilation: 1.28;
     }
     [data-mood='landing'] .cat {
         animation: land 390ms ease-out;
+    }
+}
+@keyframes type-key {
+    18% {
+        transform: translateY(-29px);
+    }
+    52% {
+        transform: translateY(25px);
+    }
+    76% {
+        transform: translateY(16px);
+    }
+}
+@keyframes sink-key {
+    25% {
+        transform: translateY(0);
+    }
+    52% {
+        transform: translateY(10px);
+        fill: #ffad53;
     }
 }
 @keyframes flick {

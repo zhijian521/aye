@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" aria-hidden="true">
+  <defs>
+    <radialGradient id="pet-coat" cx=".36" cy=".21" r=".79">
+      <stop stop-color="var(--pet-coat-light)" />
+      <stop offset=".53" stop-color="var(--pet-coat-mid)" />
+      <stop offset=".89" stop-color="var(--pet-coat-dark)" />
+      <stop offset="1" stop-color="#333443" />
+    </radialGradient>
+    <linearGradient id="rim" x2=".22" y2="1">
+      <stop stop-color="#fff" stop-opacity=".56" />
+      <stop offset=".36" stop-color="#fff" stop-opacity="0" />
+      <stop offset=".86" stop-color="#958cae" stop-opacity=".12" />
+      <stop offset="1" stop-color="var(--pet-bean)" stop-opacity=".42" />
+    </linearGradient>
+    <radialGradient id="inner-ear" cx=".35" cy=".25" r=".76">
+      <stop stop-color="#87495b" />
+      <stop offset=".8" stop-color="var(--pet-bean)" />
+      <stop offset="1" stop-color="var(--pet-pink)" />
+    </radialGradient>
+    <radialGradient id="blush">
+      <stop stop-color="var(--pet-pink)" stop-opacity=".65" />
+      <stop offset="1" stop-color="#f69899" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="iris" x2="0" y2="1">
+      <stop stop-color="#6e3728" stop-opacity=".85" />
+      <stop offset=".52" stop-color="#d77827" stop-opacity="0" />
+      <stop offset="1" stop-color="#fff7cf" stop-opacity=".92" />
+    </linearGradient>
+    <radialGradient id="glass" cx=".35" cy=".12" r=".76">
+      <stop stop-color="#414050" />
+      <stop offset=".55" stop-color="#110f1b" />
+      <stop offset="1" stop-color="#03040b" />
+    </radialGradient>
+    <linearGradient id="case" x2=".12" y2="1">
+      <stop stop-color="#796e86" />
+      <stop offset="1" stop-color="#433f5a" />
+    </linearGradient>
+    <linearGradient id="modifier" x2="0" y2="1">
+      <stop stop-color="#e1d9eb" />
+      <stop offset=".72" stop-color="#bcb0cf" />
+      <stop offset="1" stop-color="#948aaa" />
+    </linearGradient>
+    <linearGradient id="porcelain" x2=".18" y2="1">
+      <stop stop-color="#fff" />
+      <stop offset=".65" stop-color="#f7eee6" />
+      <stop offset="1" stop-color="#cdc4cf" />
+    </linearGradient>
+    <radialGradient id="mouse-shell" cx=".32" cy=".32" r=".7">
+      <stop stop-color="#fffdf5" />
+      <stop offset=".68" stop-color="#e8e0e3" />
+      <stop offset="1" stop-color="#a89fb8" />
+    </radialGradient>
+    <radialGradient id="shadow">
+      <stop stop-opacity=".66" />
+      <stop offset="1" stop-opacity="0" />
+    </radialGradient>
+    <path id="ear" d="M130 370 Q98 176 146 68 Q158 32 194 44 Q311 76 427 195 L326 340Z" />
+    <path id="head" d="M89 483C89 278 262 135 513 135S934 278 934 483C934 689 759 780 512 780S89 689 89 483Z" />
+    <g id="shell">
+      <use href="#ear" fill="url(#pet-coat)" />
+      <path d="M145 289 Q143 153 170 87 Q178 70 198 78 Q303 120 374 194" fill="none" stroke="url(#rim)" stroke-width="17" stroke-linecap="round" />
+      <path d="M192 273Q173 207 190 130Q195 113 213 121Q283 151 317 210Z" fill="url(#inner-ear)" />
+    </g>
+    <g id="mitten">
+      <ellipse cy="52" rx="145" ry="66" fill="url(#shadow)" />
+      <path d="M-110 7C-112-53-62-102 1-102C58-102 109-57 110 8C112 93-109 99-110 7Z"
+            fill="url(#pet-coat)" stroke="var(--pet-coat-dark)" stroke-width="13" />
+      <path d="M-97-20Q-48-131 63-65" fill="none" stroke="url(#rim)" stroke-width="11" stroke-linecap="round" />
+      <path d="M-37 26L-39 65M32 26L34 65" stroke="#090a14" stroke-width="12" stroke-linecap="round" />
+    </g>
+    <radialGradient id="key-glow">
+      <stop stop-color="#fff3a2" />
+      <stop offset=".5" stop-color="#ffaf59" stop-opacity=".8" />
+      <stop offset="1" stop-color="#ff9550" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <ellipse cx="514" cy="963" rx="512" ry="61" fill="url(#shadow)" />
+  <g transform="translate(46 38) scale(.91)">
+    <g class="cat">
+      <g class="head-turn">
+        <use class="outline" href="#head" />
+        <g class="ear-left">
+          <use class="outline" href="#ear" />
+          <use href="#shell" />
+        </g>
+        <g class="ear-right">
+          <g transform="translate(1024 0) scale(-1 1)">
+            <use class="outline" href="#ear" />
+            <use href="#shell" />
+          </g>
+        </g>
+        <use href="#head" fill="url(#pet-coat)" stroke="url(#rim)" stroke-width="12" />
+        <path d="M355 171Q400 199 400 252Q395 280 371 252L315 187M454 149Q506 309 542 146M599 239Q639 162 676 165L634 239Q595 283 599 239" fill="#10121f" opacity=".2" />
+        <g class="face">
+          <ellipse cx="223" cy="563" rx="103" ry="50" fill="url(#blush)" />
+          <ellipse cx="801" cy="563" rx="103" ry="50" fill="url(#blush)" />
+          <g class="eyes">
+            <g class="eye eye-left">
+              <path d="M180 430a132 136 0 1 0 264 0a132 136 0 1 0-264 0" fill="#10111c" />
+              <path d="M195 436a117 119 0 1 0 234 0a117 119 0 1 0-234 0" />
+              <circle cx="312" cy="436" r="117" fill="url(#iris)" />
+              <g class="pupils">
+                <path class="pupil-left" d="M284 426a68 88 0 1 0 136 0a68 88 0 1 0-136 0" />
+                <circle cx="331" cy="386" r="24" fill="white" /><circle cx="384" cy="454" r="10" fill="#fff6ed" />
+              </g>
+            </g>
+            <g class="eye eye-right">
+              <path d="M580 430a132 136 0 1 0 264 0a132 136 0 1 0-264 0" fill="#10111c" />
+              <path d="M595 436a117 119 0 1 0 234 0a117 119 0 1 0-234 0" />
+              <circle cx="712" cy="436" r="117" fill="url(#iris)" />
+              <g class="pupils">
+                <path class="pupil-right" d="M684 426a68 88 0 1 0 136 0a68 88 0 1 0-136 0" />
+                <circle cx="731" cy="386" r="24" fill="white" /><circle cx="784" cy="454" r="10" fill="#fff6ed" />
+              </g>
+            </g>
+          </g>
+          <g class="lids" display="none" fill="none" stroke-width="24" stroke-linecap="round">
+            <path d="M227 432Q312 506 397 432" />
+            <path class="lid-right" d="M627 432Q712 506 797 432" />
+          </g>
+          <path d="M512 548V572Q477 617 444 574M512 572Q549 617 580 574" fill="none" stroke="#f9e1dc" stroke-width="14" stroke-linecap="round" />
+          <path d="M475 528C475 506 549 506 549 528Q543 548 512 559Q481 548 475 528" fill="var(--pet-pink)" />
+          <path class="whiskers" d="M192 561L39 535M192 605L58 637M832 561L985 535M832 605L966 637" fill="none" stroke-linecap="round" />
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <g transform="translate(266 0)">
+    <g class="keyboard">
+      <path d="M116 736H650Q684 736 691 774L729 927Q738 980 683 980H69Q19 980 29 925L77 772Q85 736 116 736" fill="#494861" stroke="var(--pet-edge)" stroke-width="13" />
+      <path d="M113 726H650Q686 726 692 762L729 903Q737 952 684 952H73Q18 952 31 903L77 757Q84 726 113 726" fill="url(#case)" stroke="#efe5eb" stroke-width="10" />
+      <g class="key-bed" />
+      <g class="key-light">
+        <ellipse rx="65" ry="51" fill="url(#key-glow)" />
+        <rect class="tap-key" y="-17.5" height="35" rx="8" fill="#ff9155" stroke="#fff7d0" stroke-width="6" />
+      </g>
+    </g>
+    <g class="typing-paw"><use href="#mitten" x="511" y="647" /></g>
+    <g class="key-pop">
+      <g class="key-frame">
+        <rect x="-107" y="-85" width="214" height="195" rx="50" fill="#504359" />
+        <rect x="-104" y="-101" width="208" height="186" rx="48" fill="url(#porcelain)" stroke="#655969" stroke-width="8" />
+        <rect x="-91" y="-88" width="182" height="160" rx="37" fill="var(--pet-eye)" />
+      </g>
+      <text y="-4" dominant-baseline="central" text-anchor="middle" fill="#211e30" />
+    </g>
+  </g>
+  <g class="mouse-hand">
+    <ellipse cx="164" cy="952" rx="137" ry="46" fill="url(#shadow)" />
+    <path d="M61 860C61 680 267 680 267 860Q267 968 164 968T61 860" fill="url(#mouse-shell)" stroke="var(--pet-edge)" stroke-width="11" />
+    <path class="mouse-left" d="M260 854Q260 950 171 955V854Z" />
+    <path class="mouse-right" d="M68 854Q68 950 157 955V854Z" />
+    <path d="M164 846V957M66 850H262" stroke="#746a80" stroke-width="10" />
+    <rect x="147" y="847" width="34" height="62" rx="16" fill="#514b60" />
+    <rect x="153" y="852" width="22" height="33" rx="10" fill="var(--pet-bean)" />
+    <g class="mouse-paw"><use href="#mitten" x="176" y="737" /></g>
+  </g>
+</svg>

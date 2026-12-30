@@ -552,8 +552,9 @@
 - [docs/modules/workbench.md#通用设置](workbench.md#通用设置)
 - 入口 · [app/src/features/settings/SettingsPage.vue](../../app/src/features/settings/SettingsPage.vue)
 - 快测 · `@settings.general`
-- 指定模块验证 · `web:settings`
-- 核对卡片重排和焦点。
+- 指定模块验证 · `web:settings`、`web:settings.pet`
+- 关联模块 · settings.pet
+- 核对卡片重排、焦点和桌宠开关。
 
 ## settings.pet · 桌面宠物
 
@@ -561,8 +562,8 @@
 - 入口 · [app/src/features/settings/desktop-pet.ts](../../app/src/features/settings/desktop-pet.ts) · [app/src/features/settings/pet-behavior.ts](../../app/src/features/settings/pet-behavior.ts) · [app/src/features/settings/pet-drop.ts](../../app/src/features/settings/pet-drop.ts) · [app/src/features/settings/PetAssistant.vue](../../app/src/features/settings/PetAssistant.vue) · [app/pet.html](../../app/pet.html) · [app/src/app/pet/](../../app/src/app/pet) · [app/src/contracts/pet.ts](../../app/src/contracts/pet.ts) · [app/src/desktop/pet.ts](../../app/src/desktop/pet.ts) · [app/src/shared/read-attachment.ts](../../app/src/shared/read-attachment.ts) · [app/src-tauri/src/pet.rs](../../app/src-tauri/src/pet.rs) · [app/src-tauri/src/pet/](../../app/src-tauri/src/pet) · [app/src-tauri/capabilities/pet-window.json](../../app/src-tauri/capabilities/pet-window.json)
 - 快测 · [.dev/tests/desktop-pet.spec.ts](../../.dev/tests/desktop-pet.spec.ts) · `@settings.pet`
 - 指定模块验证 · `web:settings.pet`、`web:shell`、`web:home.composer`、`web:home-tasks`、`web:notes`、`web:agent.composer`、`web:fantasy.alarm`、`web:reminders`、`windows`
-- 关联模块 · shell、desktop.tauri、home.composer、home-tasks、notes、agent.composer、fantasy.alarm、reminders
-- 核对动作、托盘、菜单裁剪与焦点。拖入先预览，检查权限、草稿、取消和超限。
+- 关联模块 · shell、desktop.tauri、home.composer、home-tasks、notes、shared.chat、agent.composer、fantasy.alarm、reminders
+- 核对键鼠位置、键名隐私、托盘、菜单裁剪与焦点。拖入先预览，检查权限、草稿、取消和超限。
 
 ## settings.appearance · 外观编辑与预览
 

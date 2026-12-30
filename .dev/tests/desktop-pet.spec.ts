@@ -3,6 +3,7 @@ import { rail, useDesktopShell } from './fixtures/workbench'
 import {
     petShortcuts,
     type PetAction,
+    type PetGaze,
     type PetNotice,
     type PetNoticeResponse,
     type PetDrop,
@@ -12,9 +13,9 @@ import {
 import { compactViewport, minimumViewport } from './fixtures/desktop-viewport'
 import { PetBehavior } from '../../app/src/features/settings/pet-behavior'
 
-const ringSize = 288
+const ringSize = 300
 const canvas = { width: 488, height: 488 }
-const restingCat = { x: 200, y: 200, width: 88, height: 88 }
+const restingCat = { x: 188, y: 188, width: 112, height: 112 }
 const centered = { x: 0, y: 0, size: ringSize }
 
 async function settings(page: Page) {
@@ -65,7 +66,65 @@ test('desktop pet restores the preference and rolls back failed changes', async 
     await expect.poll(() => calls).toEqual([true, true, true, false])
 })
 
-test('the 88px cat keeps a clear outline and legible whiskers while breathing', async ({ page }) => {
+test('external character keys require a separate local preference, survive reload and roll back on error', async ({
+    page,
+}, info) => {
+    await useDesktopShell(page)
+    await page.setViewportSize(minimumViewport)
+    const prefs: boolean[] = []
+    await page.exposeFunction('recordExternal', (value: boolean) => prefs.push(value))
+    await page.addInitScript(() => {
+        const host = window as unknown as {
+            __TAURI_INTERNALS__: { invoke: (name: string, args: { externalKeys: boolean }) => Promise<unknown> }
+            recordExternal: (value: boolean) => Promise<number>
+        }
+        const invoke = host.__TAURI_INTERNALS__.invoke
+        host.__TAURI_INTERNALS__.invoke = async (name, args) => {
+            if (name !== 'configure_pet') return invoke(name, args)
+            if ([2, 6].includes(await host.recordExternal(args.externalKeys))) throw Error('unavailable')
+        }
+    })
+    const toggle = await settings(page)
+    const external = page.getByRole('switch', { name: '跨应用显示字母和数字' })
+    await expect(external).toHaveCount(0)
+    await toggle.press('Space')
+    await expect(external).not.toBeChecked()
+    await expect(external).toHaveAttribute('aria-disabled', 'false')
+    await external.press('Space')
+    await expect(page.getByRole('alert')).toContainText('未能更新桌面宠物')
+    await expect(external).not.toBeChecked()
+    await expect(toggle).toBeChecked()
+    await external.press('Space')
+    await expect(external).toHaveAttribute('aria-disabled', 'false')
+    await expect(external).toBeChecked()
+    await expect(external).toBeFocused()
+    await page.locator('.general-cards').screenshot({ path: info.outputPath('pet-controls-narrow.png') })
+    await page.reload()
+    await expect.poll(() => prefs).toEqual([false, true, true, true])
+    await rail(page).getByRole('button', { name: '设置', exact: true }).click()
+    await rail(page).getByRole('button', { name: '通用', exact: true }).click()
+    await expect(external).toBeChecked()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.locator('.general-cards').screenshot({ path: info.outputPath('pet-controls-wide.png') })
+    await toggle.press('Space')
+    await expect(toggle).toHaveAttribute('aria-disabled', 'false')
+    await expect(external).toHaveCount(0)
+    await toggle.press('Space')
+    await expect(page.getByRole('alert')).toContainText('未能更新桌面宠物')
+    await expect(toggle).not.toBeChecked()
+    await toggle.press('Space')
+    await expect(external).not.toBeChecked()
+    await expect.poll(() => prefs).toEqual([false, true, true, true, true, true, false])
+    await expect(toggle).toBeChecked()
+    await external.press('Space')
+    await expect(external).toBeChecked()
+    await expect(external).toHaveAttribute('aria-disabled', 'false')
+    await external.press('Space')
+    await expect(external).not.toBeChecked()
+    await expect.poll(() => prefs.slice(7)).toEqual([true, false])
+})
+
+test('the 112px cat keeps a clear outline and legible whiskers while breathing', async ({ page }) => {
     await page.setViewportSize(canvas)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/pet.html')
@@ -153,7 +212,7 @@ async function openCat(page: Page, labels = menuLabels, layout = centered, notic
                     calls.push(args.action)
                     notice = undefined
                 }
-                return notice ? [notice, { x: 208, y: 288, width: 236, below: true }] : null
+                return notice ? [notice, { x: 208, y: 300, width: 236, below: true }] : null
             }
             if (name === 'show_pet_menu') {
                 calls.push(args.close ? (args.action ?? 'dismiss') : name)
@@ -173,7 +232,7 @@ async function openCat(page: Page, labels = menuLabels, layout = centered, notic
             },
         })
     })
-    let gaze: [number, number, boolean, number] = [-3, 1, false, 0]
+    let gaze: PetGaze = [-3, 1, false, 0, 'rest']
     // 减少动效时桌宠会停止视线采样，这里等待的正是视线开始跟随。
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/pet.html')
@@ -186,11 +245,373 @@ async function openCat(page: Page, labels = menuLabels, layout = centered, notic
         drops,
         offsets,
         moveOnCat,
-        setGaze(value: typeof gaze) {
+        setGaze(value: PetGaze) {
             gaze = value
         },
     }
 }
+
+test('the mouse follows movement and the paws react to button holds and stationary input', async ({ page }, info) => {
+    const { cat, setGaze, calls } = await openCat(page)
+    const hand = cat.locator('.mouse-hand')
+    const paw = cat.locator('.typing-paw')
+    await expect(cat.locator('.keyboard')).toBeVisible()
+    await expect(hand).toBeVisible()
+    const initial = await hand.boundingBox()
+    await cat.evaluate((element) => {
+        element.addEventListener('animationstart', (event) => {
+            if ((event as AnimationEvent).animationName === 'type-key') element.setAttribute('data-tested-tap', 'yes')
+        })
+    })
+    setGaze([6, -3, false, 0, 'left'])
+    await expect(cat).toHaveAttribute('data-button', 'left')
+    await expect.poll(async () => (await hand.boundingBox())!.x).toBeGreaterThan(initial!.x + 2)
+    await expect(cat.locator('.mouse-left')).not.toHaveCSS('transform', 'none')
+    setGaze([6, -3, false, 0, 'right'])
+    await expect(cat).toHaveAttribute('data-button', 'right')
+    await expect(cat.locator('.mouse-right')).not.toHaveCSS('transform', 'none')
+    setGaze([6, -3, false, 0, 'rest'])
+    await expect(cat).not.toHaveAttribute('data-button')
+    await expect(cat).not.toHaveAttribute('data-tested-tap')
+    const key = cat.locator('[data-code="KeyA"]')
+    const normal = await key.evaluate((node) => getComputedStyle(node).fill)
+    setGaze([6, -3, false, 0, 'input'])
+    await expect(cat).toHaveAttribute('data-tested-tap', 'yes')
+    await expect(paw).toHaveCSS('animation-name', 'type-key')
+    await expect(key).not.toHaveCSS('fill', normal)
+    await expect(cat).not.toHaveAttribute('data-key')
+    await expect(cat).not.toHaveAttribute('data-highlight')
+    setGaze([6, -3, false, 0, 'rest'])
+    await expect(cat).not.toHaveAttribute('data-tap')
+    await expect(key).toHaveCSS('fill', normal)
+    await cat.screenshot({ path: info.outputPath('cat-keyboard.png') })
+    setGaze([6, -3, false, 0, 'both'])
+    await expect(cat).toHaveAttribute('data-button', 'both')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(cat).not.toHaveAttribute('data-button')
+    await expect(hand).toHaveCSS('transform', 'none')
+    expect(await cat.boundingBox()).toEqual(restingCat)
+    expect(calls).toEqual([])
+})
+
+test('external control feedback wakes the cat, lights the matching key and yields to menus', async ({ page }, info) => {
+    const { cat, setGaze } = await openCat(page)
+    const label = cat.locator('.key-pop text')
+    setGaze([1, 2, true, 0, 'rest'])
+    await expect(cat).toHaveAttribute('data-mood', 'sleeping')
+    setGaze([1, 2, false, 0, { control: 'ArrowLeft' }])
+    await expect(label).toHaveText('←')
+    await expect(cat).toHaveAttribute('data-mood', 'awake')
+    await expect(cat).toHaveAttribute('data-key', 'ArrowLeft')
+    await expect(cat.locator('.key-light')).toHaveCSS('opacity', '1')
+    await cat.screenshot({ path: info.outputPath('external-control.png') })
+    setGaze([1, 2, false, 0, { control: 'Space' }])
+    await expect(label).toHaveText('Space')
+    setGaze([1, 2, false, 0, 'rest'])
+    await expect(label).toBeEmpty()
+    await cat.click({ button: 'right' })
+    await expect(cat).toHaveAttribute('aria-expanded', 'true')
+    setGaze([1, 2, false, 0, { control: 'Backspace' }])
+    await expect(page.getByRole('menu')).toBeVisible()
+    await expect(label).toBeEmpty()
+})
+
+test('external editing lights individual keys, clears on focus changes and follows reduced motion', async ({
+    page,
+}) => {
+    const { cat, setGaze } = await openCat(page)
+    const label = cat.locator('.key-pop text')
+    setGaze([0, 0, true, 0, 'rest'])
+    await expect(cat).toHaveAttribute('data-mood', 'sleeping')
+    for (const [control, text] of [
+        ['KeyA', 'A'],
+        ['KeyB', 'B'],
+        ['Digit5', '5'],
+        ['Comma', ','],
+    ] as const) {
+        setGaze([0, 0, false, 0, { control }])
+        await expect(label).toHaveText(text)
+        await expect(cat).toHaveAttribute('data-key', control)
+        await expect(cat.locator('.key-light')).toHaveCSS('opacity', '1')
+    }
+    setGaze([0, 0, false, 0, 'clear'])
+    await expect(label).toBeEmpty({ timeout: 650 })
+    await expect(cat).not.toHaveAttribute('data-highlight')
+    setGaze([0, 0, false, 0, { control: 'KeyB' }])
+    await expect(label).toHaveText('B')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(label).toBeEmpty()
+})
+
+test('resuming motion discards an outstanding external key and resets the native sampler', async ({ page }) => {
+    const { cat } = await openCat(page)
+    await page.evaluate(() => {
+        const bridge = Reflect.get(window, '__TAURI_INTERNALS__')
+        const original = bridge.invoke
+        const el = document.querySelector('.pet')!
+        bridge.invoke = (name: string, args: { restart?: boolean }) => {
+            if (name !== 'pet_gaze') return original(name, args)
+            if (el.hasAttribute('data-waiting')) {
+                el.setAttribute('data-restarted', String(args.restart))
+                bridge.invoke = original
+                return original(name, args)
+            }
+            el.setAttribute('data-waiting', '')
+            return new Promise((resolve) => {
+                window.addEventListener('release-sample', () => resolve([0, 0, false, 0, { control: 'KeyA' }]), {
+                    once: true,
+                })
+            })
+        }
+    })
+    await expect(cat).toHaveAttribute('data-waiting', '')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(cat).toHaveAttribute('data-mood', 'awake')
+    await page.waitForFunction(() => !document.querySelector<HTMLElement>('.pet')!.style.getPropertyValue('--mouse-x'))
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.evaluate(async () => {
+        await new Promise(requestAnimationFrame)
+        await new Promise(requestAnimationFrame)
+        window.dispatchEvent(new Event('release-sample'))
+    })
+    await expect(cat).toHaveAttribute('data-restarted', 'true')
+    await expect(cat).not.toHaveAttribute('data-key')
+    await expect(cat.locator('.key-pop text')).toBeEmpty()
+})
+
+test('the compact keyboard faces the cat with arrows beside the space bar and mouse on the left', async ({
+    page,
+}, info) => {
+    const { cat } = await openCat(page)
+    const bed = cat.locator('.key-bed rect')
+    await expect(bed).toHaveCount(62)
+    const keys = await bed.evaluateAll((nodes) =>
+        Object.fromEntries(
+            nodes.map((node) => {
+                const { x, y, width } = node.getBoundingClientRect()
+                return [node.getAttribute('data-code')!, { x, y, width }]
+            }),
+        ),
+    )
+    expect(Object.keys(keys)).toHaveLength(62)
+    expect(new Set(Object.values(keys).map((key) => key.y)).size).toBe(5)
+    const key = (code: string) => keys[code]!
+    expect(key('Space').y).toBeLessThan(key('KeyZ').y)
+    expect(key('Space').width).toBeGreaterThan(6 * key('KeyA').width)
+    expect(key('Escape').y).toBeGreaterThan(key('KeyQ').y)
+    expect(key('KeyQ').x).toBeGreaterThan(key('KeyP').x)
+    expect(key('ArrowLeft').x).toBeGreaterThan(key('ArrowRight').x)
+    for (const arrow of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown']) {
+        expect(key(arrow).y).toBe(key('Space').y)
+        expect(key(arrow).x).toBeLessThan(key('Space').x)
+    }
+    const mouse = (await cat.locator('.mouse-left').boundingBox())!
+    expect(mouse.x).toBeLessThan(key('ArrowRight').x)
+    expect(mouse.x).toBeGreaterThan((await cat.locator('.mouse-right').boundingBox())!.x)
+    await cat.screenshot({ path: info.outputPath('compact.png') })
+})
+
+test('pet key labels follow the active chat and unencrypted note editor', async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const { send } = await assistant(page)
+    const pet = await context.newPage()
+    const { cat, setGaze } = await openCat(pet)
+    const label = cat.locator('.key-pop text')
+    await send('chat')
+    await page.locator('.agent-chat textarea').press('j')
+    await expect(label).toHaveText('J')
+    await page.getByRole('button', { name: '工作台', exact: true }).click()
+    await page.getByRole('button', { name: '笔记文档', exact: true }).click()
+    const library = page.getByRole('region', { name: '笔记目录', exact: true }).filter({ visible: true })
+    await expect(page.getByRole('region', { name: '笔记工作区', exact: true })).toBeVisible()
+    if (!(await library.count())) await page.getByRole('button', { name: '展开目录', exact: true }).click()
+    await library
+        .locator('.library-heading')
+        .getByRole('button', { name: /中新增$/ })
+        .click()
+    await page.getByRole('menuitem', { name: '新增文档' }).click()
+    await library.getByRole('textbox', { name: '名称', exact: true }).press('Enter')
+    const editor = page.locator('[contenteditable][aria-label="Markdown 正文"]')
+    await expect(editor).toBeFocused()
+    setGaze([-3, 1, false, 1, 'rest'])
+    await expect(cat).toHaveAttribute('data-dock', '1')
+    await editor.press('a')
+    await expect(label).toHaveText('A')
+    await expect(cat.locator('svg').first()).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
+    await pet.close()
+})
+
+test('the pet magnifies the last Aye key, hides private input and moves between keycaps', async ({
+    page,
+    context,
+}, info) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await assistant(page)
+    const pet = await context.newPage()
+    await pet.clock.install({ time: 0 })
+    await pet.clock.pauseAt(10000)
+    const { cat, setGaze } = await openCat(pet)
+    const label = cat.locator('.key-pop text')
+    const light = cat.locator('.key-light')
+    const button = rail(page).getByRole('button', { name: '工作台', exact: true })
+    const paw = cat.locator('.typing-paw')
+    await paw.evaluate((element) => {
+        let taps = 0
+        element.addEventListener('animationstart', () => element.setAttribute('data-taps', String(++taps)))
+    })
+    await button.press('a')
+    await expect(label).toHaveText('A')
+    await expect(paw).toHaveAttribute('data-taps', '1')
+    const first = await light.getAttribute('transform')
+    // Let the first stroke end while its keycap is still on screen.
+    await paw.evaluate(async (element) => {
+        await Promise.all(element.getAnimations().map((animation) => animation.finished))
+    })
+    await expect(label).toHaveText('A')
+    await button.press('k')
+    await expect(label).toHaveText('K')
+    await expect(paw).toHaveAttribute('data-taps', '2')
+    await expect(light).not.toHaveAttribute('transform', first!)
+    await expect(cat.locator('.key-pop')).toHaveCSS('opacity', '1')
+    await pet.screenshot({ path: info.outputPath('pet-keycap.png') })
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    await expect(label).toBeEmpty()
+    await button.press('k')
+    await expect(label).toHaveText('K')
+    await pet.clock.runFor(800)
+    await expect(label).toBeEmpty()
+    await button.press('ArrowLeft')
+    await expect(label).toHaveText('←')
+    await pet.clock.runFor(800)
+    await expect(label).toBeEmpty()
+    await button.press('F8')
+    await expect(label).toHaveText('F8')
+    await expect(cat).not.toHaveAttribute('data-highlight')
+    const search = page.getByRole('searchbox').first()
+    for (const [key, code, name] of [
+        ['x', 'KeyX', 'X'],
+        ['Shift+g', 'KeyG', 'G'],
+        ['5', 'Digit5', '5'],
+        [';', 'Semicolon', ';'],
+        ['Space', 'Space', 'Space'],
+        ['Backspace', 'Backspace', '⌫'],
+    ] as const) {
+        await search.press(key)
+        await expect(cat).toHaveAttribute('data-key', code)
+        await expect(label).toHaveText(name)
+        const active = (await cat.locator('.tap-key').boundingBox())!
+        const expected = (await cat.locator(`[data-code="${code}"]`).boundingBox())!
+        expect(active.x + active.width / 2).toBeCloseTo(expected.x + expected.width / 2, 1)
+        await expect(cat.locator('.tap-key')).toHaveAttribute(
+            'width',
+            (await cat.locator(`[data-code="${code}"]`).getAttribute('width'))!,
+        )
+    }
+    await page.evaluate(() => {
+        const password = document.createElement('input')
+        password.type = 'password'
+        document.body.append(password)
+        password.focus()
+    })
+    await expect(label).toBeEmpty()
+    await pet.evaluate(() => {
+        const el = document.querySelector('.key-pop text')!
+        new MutationObserver(() => el.setAttribute('data-leaked', 'true')).observe(el, { childList: true })
+    })
+    await page.keyboard.press('x')
+    await page.keyboard.press('5')
+    setGaze([-3, 1, false, 0, 'input'])
+    await pet.clock.resume()
+    await expect(cat).toHaveAttribute('data-tap', '')
+    await expect(light).toHaveCSS('opacity', '0')
+    await expect(cat).not.toHaveAttribute('data-key')
+    await expect(label).toBeEmpty()
+    await expect(label).not.toHaveAttribute('data-leaked')
+    await pet.close()
+})
+
+test('Windows keys without a scan code wake the cat, including the final keyup from an IME', async ({
+    page,
+    context,
+}) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await assistant(page)
+    const pet = await context.newPage()
+    const { cat, setGaze } = await openCat(pet)
+    const label = cat.locator('.key-pop text')
+    const search = page.getByRole('searchbox').first()
+    await search.focus()
+    const session = await context.newCDPSession(page)
+    const send = (type: 'rawKeyDown' | 'keyUp', key: string, windowsVirtualKeyCode: number, isKeypad = false) =>
+        session.send('Input.dispatchKeyEvent', { type, key, code: '', windowsVirtualKeyCode, isKeypad })
+
+    setGaze([0, 0, true, 0, 'rest'])
+    await expect(cat).toHaveAttribute('data-mood', 'sleeping')
+    await send('rawKeyDown', 'ArrowLeft', 37)
+    await send('keyUp', 'ArrowLeft', 37)
+    await expect(label).toHaveText('←')
+    await expect(cat).toHaveAttribute('data-mood', 'awake')
+    await expect(cat.locator('.key-light')).toHaveCSS('opacity', '1')
+    await expect(cat).toHaveAttribute('data-mood', 'sleeping')
+    setGaze([0, 0, false, 0, 'rest'])
+    await expect(cat).toHaveAttribute('data-mood', 'waking')
+    await send('rawKeyDown', '5', 53)
+    await send('keyUp', '5', 53)
+    await expect(cat).toHaveAttribute('data-key', 'Digit5')
+    await send('rawKeyDown', 'Process', 229)
+    await send('keyUp', 'Process', 229)
+    await send('keyUp', 'a', 65)
+    await expect(label).toHaveText('A')
+    await expect(cat).toHaveAttribute('data-key', 'KeyA')
+    await expect(cat).toHaveAttribute('data-highlight')
+    await send('rawKeyDown', 'Backspace', 8)
+    await send('keyUp', 'Backspace', 8)
+    await expect(label).toHaveText('⌫')
+    await expect(label).toBeEmpty()
+    const received = await pet.evaluateHandle(() => {
+        const keys: string[] = []
+        const channel = new BroadcastChannel('aye.pet.keycap')
+        channel.onmessage = ({ data }) => {
+            if (data) keys.push(data)
+        }
+        return keys
+    })
+    await send('rawKeyDown', '5', 101, true)
+    await send('keyUp', '5', 101, true)
+    await send('keyUp', 'a', 65)
+    await send('rawKeyDown', 'Process', 229)
+    await search.evaluate((el) => el.blur())
+    await send('keyUp', 'a', 65)
+    await send('rawKeyDown', 'F8', 119)
+    await expect(label).toHaveText('F8')
+    expect(await received.jsonValue()).toEqual(['F8'])
+    await expect(cat).not.toHaveAttribute('data-highlight')
+    await pet.close()
+})
+
+test('menu, sampling errors and sleep release the mouse and suppress typing', async ({ page }) => {
+    const { cat, setGaze } = await openCat(page)
+    setGaze([1, 2, false, 0, 'left'])
+    await expect(cat).toHaveAttribute('data-button', 'left')
+    await cat.click({ button: 'right' })
+    await expect(cat).toHaveAttribute('aria-expanded', 'true')
+    await expect(cat).not.toHaveAttribute('data-button')
+    await page.keyboard.press('Escape')
+    await expect(cat).toHaveAttribute('data-button', 'left')
+    await page.evaluate(() => {
+        const bridge = Reflect.get(window, '__TAURI_INTERNALS__')
+        const original = bridge.invoke
+        bridge.invoke = (name: string, args: unknown) => {
+            if (name !== 'pet_gaze') return original(name, args)
+            bridge.invoke = original
+            return Promise.reject(new Error('unavailable'))
+        }
+    })
+    await expect(cat).not.toHaveAttribute('data-button')
+    setGaze([1, 2, true, 0, 'input'])
+    await expect(cat).toHaveAttribute('data-mood', 'sleeping')
+    await expect(cat).not.toHaveAttribute('data-tap')
+})
 
 test(
     'the pet bubble yields to the ring without moving the cat and responds only to its own token',
@@ -222,7 +643,7 @@ test(
 
 test('only a return stroke on the forehead makes the cat smile', async ({ page }) => {
     const { cat, calls, setGaze, moveOnCat } = await openCat(page)
-    setGaze([0.2, -0.25, false, 0])
+    setGaze([0.2, -0.25, false, 0, 'rest'])
     await expect(cat).toHaveAttribute('data-near', '')
     for (const x of [20, 62, 24]) await moveOnCat(x, 72)
     await moveOnCat(20, 22)
@@ -237,18 +658,18 @@ test('only a return stroke on the forehead makes the cat smile', async ({ page }
 
 test('a tucked cat wakes in two steps and clicking it still opens the workspace', async ({ page }) => {
     const { cat, calls, setGaze } = await openCat(page)
-    setGaze([3, 0, true, 1])
+    setGaze([3, 0, true, 1, 'rest'])
     await expect(cat).toHaveAttribute('data-dock', '1')
     await expect(cat).toHaveAttribute('data-mood', 'sleeping')
     await expect(page.locator('.lids')).toHaveCSS('opacity', '1')
     await cat.click({ position: { x: 68, y: 44 } })
     await expect.poll(() => calls).toEqual(['open_pet_main'])
-    setGaze([0.2, 0, false, 1])
+    setGaze([0.2, 0, false, 1, 'rest'])
     await expect(cat).toHaveAttribute('data-mood', 'waking')
     await expect(page.locator('.lid-right')).toHaveCSS('visibility', 'hidden')
     await expect(cat).toHaveAttribute('data-dock', '0')
     await expect(cat).toHaveAttribute('data-mood', 'awake')
-    setGaze([2, 0, false, -1])
+    setGaze([2, 0, false, -1, 'rest'])
     await expect(cat).toHaveAttribute('data-dock', '-1')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(cat).toHaveAttribute('data-dock', '0')
@@ -258,7 +679,7 @@ test('a tucked cat wakes in two steps and clicking it still opens the workspace'
 
 test('the isolated cat follows the cursor, distinguishes drag and honors reduced motion', async ({ page }) => {
     const { cat, calls, offsets, moveOnCat } = await openCat(page)
-    await moveOnCat(22, 66)
+    await moveOnCat(28, 84)
     await page.mouse.down()
     await moveOnCat(55, 44)
     await expect(cat).toHaveAttribute('data-mood', 'carried')
@@ -279,13 +700,13 @@ test('the isolated cat follows the cursor, distinguishes drag and honors reduced
 test('paw shortcuts surround a fixed-size cat on the same canvas for every action', async ({ page }, info) => {
     const { cat, calls, setGaze } = await openCat(page)
     const menu = page.getByRole('menu', { name: menuLabels.title })
-    setGaze([3, 0, false, 1])
+    setGaze([3, 0, false, 1, 'rest'])
     await expect(cat).toHaveAttribute('data-dock', '1')
     for (const [index, action] of petShortcuts.entries()) {
         await cat.click({ button: 'right', position: { x: 70, y: 44 } })
         await expect(menu.getByRole('menuitem')).toHaveCount(6)
         await expect(cat).toHaveAttribute('aria-expanded', 'true')
-        await expect(cat).toHaveCSS('width', '88px')
+        await expect(cat).toHaveCSS('width', '112px')
         const paw = menu.getByRole('menuitem', { name: menuLabels.actions[index] })
         await expect(paw).toHaveText(menuLabels.captions[index])
         await paw.hover()
@@ -308,7 +729,7 @@ test('paw shortcuts surround a fixed-size cat on the same canvas for every actio
                     box.x + (box.width - canvas.width) / 2,
                     box.y + (box.height - canvas.height) / 2,
                 )
-                expect(Math.abs(radius - 92)).toBeLessThan(1)
+                expect(Math.abs(radius - 105)).toBeLessThan(1)
             }
         }
         await paw.click()
@@ -402,7 +823,7 @@ test('the cat stays visible in place through every frame including a delayed nat
     await expect(cat).toHaveAttribute('aria-expanded', 'false')
     await expect(cat).toBeFocused()
     expect(await page.evaluate(() => [...Reflect.get(window, 'catFrames')])).toEqual([
-        '488/488/200/200/88/88/1/visible',
+        '488/488/188/188/112/112/1/visible',
     ])
     expect(calls).toEqual(['show_pet_menu', 'dismiss'])
 })
@@ -424,24 +845,26 @@ test('at all four corners the cat returns before native clipping', async ({ page
         }
     })
     for (const [x, y] of [
-        [100, 100],
-        [-100, 100],
-        [100, -100],
-        [-100, -100],
+        [94, 94],
+        [-94, 94],
+        [94, -94],
+        [-94, -94],
     ]) {
         Object.assign(layout, { x, y })
         await cat.click({ button: 'right' })
-        await expect.poll(() => cat.boundingBox()).toEqual({ ...restingCat, x: 200 + x, y: 200 + y })
+        await expect.poll(() => cat.boundingBox()).toEqual({ ...restingCat, x: restingCat.x + x, y: restingCat.y + y })
         expect(await page.getByRole('menu').boundingBox()).toEqual({
-            x: 100 + x,
-            y: 100 + y,
+            x: 94 + x,
+            y: 94 + y,
             width: ringSize,
             height: ringSize,
         })
         await cat.click({ button: 'right' })
         await expect(cat).toHaveAttribute('aria-expanded', 'false')
     }
-    expect(await page.evaluate(() => Reflect.get(window, 'positions'))).toEqual(Array(4).fill([200, 200]))
+    expect(await page.evaluate(() => Reflect.get(window, 'positions'))).toEqual(
+        Array(4).fill([restingCat.x, restingCat.y]),
+    )
 })
 
 test('tray reset cancels a closing animation without running a stale shortcut', async ({ page }) => {

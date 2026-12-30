@@ -55,9 +55,12 @@ const rules = [
         ['web:notes.tree', 'web:notes.editor', 'web:home-notes'],
     ],
     [
-        /^app\/src\/features\/workbench\/(?:QuickComposer\.vue|useQuickComposer\.ts)$/,
-        ['web:home.composer', 'web:agent.assistant'],
+        /^app\/src\/features\/workbench\/QuickComposer\.vue$/,
+        ['web:home.composer', 'web:agent.assistant', 'web:settings.pet'],
     ],
+    [/^app\/src\/features\/workbench\/useQuickComposer\.ts$/, ['web:home.composer', 'web:agent.assistant']],
+    [/^app\/src\/features\/notes\/NotesPage\.vue$/, ['web:notes', 'web:settings.pet']],
+    [/^app\/src\/shared\/chat\/ChatComposer\.vue$/, ['web:shared.chat', 'web:settings.pet']],
     [/^app\/src\/features\/workbench\/QuickInputDialog\.vue$/, ['web:home.composer', 'web:shell']],
     [
         /^app\/src\/features\/workbench\/(?:HomeTileList|SortableHomeTile|BookmarkCard)\.vue$/,

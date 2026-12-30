@@ -4,6 +4,7 @@ import type { ChatAttachment } from '../../contracts/agent-chat'
 import type { PetAction, PetDrop } from '../../contracts/pet'
 import { t } from '../../localization'
 import { Button, Dialog, InlineNotice, TextareaField, TextField } from '../../ui'
+import { linkPetKeys } from './pet-behavior'
 
 const props = defineProps<{
     listen: (receive: (action: PetAction) => void) => Promise<() => void>
@@ -138,10 +139,12 @@ function receive(action: PetAction) {
     }
 }
 
+const stopKeys = linkPetKeys()
 const subscription = props.listen(receive).catch(() => {
     if (!disposed) fail(t('settings.pet.failed'))
 })
 onUnmounted(() => {
+    stopKeys?.()
     disposed = true
     void subscription.then((stop) => stop?.())
 })

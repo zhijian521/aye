@@ -1,10 +1,11 @@
-import { petWindow } from '../../desktop/pet'
+import { petWindow, type PetActivity } from '../../desktop/pet'
 import { isDesktopRuntime } from '../../desktop/runtime'
 import { createApp } from 'vue'
 import PetBubble from './PetBubble.vue'
 import { installPawMenu } from './paw-menu'
-import brand from '../brand.svg?raw'
-import { PetBehavior } from '../../features/settings/pet-behavior'
+import artwork from './cat.svg?raw'
+import { PetBehavior, petKeyChannel, petKeyName } from '../../features/settings/pet-behavior'
+import { createKeyboard } from './keyboard'
 import { readPetDrop } from '../../features/settings/pet-drop'
 import { draftFor } from '../../features/settings/theme-appearance'
 import { isThemePreference, readSavedTheme } from '../../features/settings/theme-preferences'
@@ -25,7 +26,8 @@ window.addEventListener('storage', (event) => {
 
 // Keep the pet independent of the workbench and its data.
 const cat = document.querySelector<HTMLButtonElement>('.pet')!
-cat.innerHTML = brand
+cat.innerHTML = artwork
+const keyboard = createKeyboard(cat)
 const pupils = cat.querySelectorAll<SVGGElement>('.pupils')
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 let reduced = motion.matches
@@ -34,15 +36,58 @@ let press: { id: number; x: number; y: number; offset: number[] } | undefined
 let dragged = false
 
 function look(x: number, y: number) {
-    // Normalize both pupils around the centre of the original right-looking artwork.
+    // Move the face slightly farther than the ears, with the pupils tracking the pointer.
     const distance = Math.hypot(x, y, 0.38)
-    const transform = `translate(${-40 + (34 * x) / distance}px, ${10 + (25 * y) / distance}px)`
+    const dx = x / distance
+    const dy = y / distance
+    cat.style.setProperty('--head-x', dx * 8 + 'px')
+    cat.style.setProperty('--head-y', dy * 9 + 'px')
+    cat.style.setProperty('--tilt', dx * 2 + 'deg')
+    cat.style.setProperty('--face-x', dx * 18 + 'px')
+    cat.style.setProperty('--face-y', dy * 16 + 'px')
+    const transform = `translate(${-40 + 34 * dx}px, ${10 + 25 * dy}px)`
     for (const pupil of pupils) pupil.style.transform = transform
+}
+
+let externalKey = false
+function releasePaws() {
+    externalKey = false
+    cat.removeAttribute('data-button')
+    keyboard.reset()
+    cat.style.removeProperty('--mouse-x')
+    cat.style.removeProperty('--mouse-y')
+}
+
+function pawsBusy() {
+    return behavior.mood !== 'awake' || press || cat.ariaExpanded === 'true' || cat.hasAttribute('data-drop')
+}
+
+function playInput(activity: PetActivity, x: number, y: number, moved: boolean) {
+    if (externalKey && (activity === 'clear' || activity === 'left' || activity === 'right' || activity === 'both')) {
+        keyboard.reset()
+        externalKey = false
+    }
+    const held = cat.hasAttribute('data-button')
+    if (activity === 'left' || activity === 'right' || activity === 'both') {
+        cat.dataset.button = activity
+    } else {
+        // A stationary input pulse is a typing hint. Ignore button releases and cursor movement.
+        if (typeof activity === 'object') {
+            externalKey = true
+            keyboard.strike(activity.control)
+        } else if (activity === 'input' && !moved && !held) keyboard.strike()
+        cat.removeAttribute('data-button')
+    }
+    if (moved || !cat.style.getPropertyValue('--mouse-x')) {
+        cat.style.setProperty('--mouse-x', 34 * Math.tanh(x / 6) + 'px')
+        cat.style.setProperty('--mouse-y', 27 * Math.tanh(y / 5) + 'px')
+    }
 }
 
 let timer: number | undefined
 let previous: [number, number] | undefined
 let sampling = false
+let generation = 0
 let lastPose = ''
 function render(moved = false) {
     const { mood, action, near, tucked } = behavior
@@ -64,40 +109,81 @@ async function sample() {
     window.clearTimeout(timer)
     if (sampling || document.hidden || reduced) return
     sampling = true
+    const current = generation
     let delay = 150
     try {
-        const [x, y, idle, dock] = await petWindow.gaze()
-        if (!reduced && !document.hidden) {
+        const [x, y, idle, dock, activity] = await petWindow.gaze(!previous)
+        if (current === generation && !reduced && !document.hidden) {
             const moved = previous?.[0] !== x || previous[1] !== y
             previous = [x, y]
-            behavior.update(performance.now(), Math.hypot(x, y), moved, idle, dock)
+            if (!idle && (typeof activity === 'object' || (activity === 'input' && !moved))) {
+                behavior.wakeForKey(performance.now())
+            }
+            behavior.update(performance.now(), Math.hypot(x, y), moved, idle && !cat.hasAttribute('data-key'), dock)
             render(moved)
-            if (moved || behavior.action || ['waking', 'landing'].includes(behavior.mood)) delay = 33
+            if (pawsBusy()) {
+                releasePaws()
+            } else {
+                playInput(activity, x, y, moved)
+            }
+            if (
+                moved ||
+                behavior.action ||
+                ['waking', 'landing'].includes(behavior.mood) ||
+                activity !== 'rest' ||
+                cat.hasAttribute('data-tap')
+            )
+                delay = 33
+            else if (!idle) delay = 65
         }
     } catch {
+        if (current !== generation) return
+        releasePaws()
+        previous = undefined
         delay = 1000
     } finally {
         sampling = false
-        if (!document.hidden && !reduced) timer = window.setTimeout(sample, delay)
+        if (!document.hidden && !reduced) timer = window.setTimeout(sample, current === generation ? delay : 0)
     }
 }
 
 render()
 if (isDesktopRuntime()) {
+    const keys = petKeyChannel()
+    keys?.addEventListener('message', ({ data }) => {
+        if (data === null) {
+            if (!externalKey) keyboard.reset()
+            return
+        }
+        if (reduced || document.hidden || typeof data !== 'string' || !petKeyName(data)) return
+        behavior.wakeForKey(performance.now())
+        render()
+        if (!pawsBusy()) {
+            externalKey = false
+            keyboard.strike(data)
+        }
+    })
+    window.addEventListener('pagehide', () => keys?.close(), { once: true })
     const menu = installPawMenu(cat, () => !press)
     createApp(PetBubble, { cat }).mount('#pet-notice')
-    document.addEventListener('visibilitychange', sample)
+    function restart() {
+        generation++
+        previous = undefined
+        releasePaws()
+        void sample()
+    }
+    document.addEventListener('visibilitychange', restart)
     motion.addEventListener('change', (event) => {
         reduced = event.matches
-        previous = undefined
         behavior = new PetBehavior(performance.now())
+        restart()
         render(true)
-        void sample()
     })
     void sample()
     cat.addEventListener('pointerdown', (event) => {
         if (menu.active || event.button !== 0 || !event.isPrimary) return
         behavior.clearStroke()
+        releasePaws()
         dragged = false
         press = {
             id: event.pointerId,

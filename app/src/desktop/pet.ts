@@ -7,6 +7,7 @@ import type {
     PetNoticeView,
     PetAction,
     PetDrop,
+    PetGaze,
     PetLabels,
     PetMenuView,
     PetShortcut,
@@ -14,6 +15,7 @@ import type {
 
 export { petShortcuts } from '../contracts/pet'
 export type {
+    PetActivity,
     PetMenuLabels,
     PetShortcut,
     PetNotice,
@@ -22,8 +24,8 @@ export type {
     PetNoticeView,
 } from '../contracts/pet'
 
-export function configurePet(enabled: boolean, labels: PetLabels) {
-    return invoke<void>('configure_pet', { enabled, labels })
+export function configurePet(enabled: boolean, labels: PetLabels, externalKeys: boolean) {
+    return invoke<void>('configure_pet', { enabled, labels, externalKeys })
 }
 
 export function listenPetActions(receive: (action: PetAction) => void) {
@@ -43,7 +45,7 @@ export const petWindow = {
     menu: (keyboard: boolean) => invoke<PetMenuView | null>('show_pet_menu', { keyboard }),
     closeMenu: (action?: PetShortcut) => invoke<void>('show_pet_menu', { keyboard: false, close: true, action }),
     preview: (content: PetDrop) => invoke<void>('preview_pet_drop', { content }),
-    gaze: () => invoke<[x: number, y: number, idle: boolean, dock: -1 | 0 | 1]>('pet_gaze'),
+    gaze: (restart: boolean) => invoke<PetGaze>('pet_gaze', { restart }),
     open: () => invoke<void>('open_pet_main'),
     drag: (offset: number[], finish: boolean) => invoke<void>('move_pet', { offset, finish }),
 }

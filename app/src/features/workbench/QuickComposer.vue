@@ -50,6 +50,7 @@ defineExpose({ focus, focusLocal })
         >
             <textarea
                 ref="input"
+                data-pet-keys
                 v-model="query"
                 rows="1"
                 :role="mode === 'search' ? 'searchbox' : undefined"

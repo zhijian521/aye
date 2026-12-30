@@ -2,6 +2,138 @@ type Mood = 'awake' | 'sleeping' | 'waking' | 'happy' | 'carried' | 'landing'
 type IdleAction = 'ear-left' | 'ear-right' | 'look-left' | 'look-right'
 type Side = -1 | 0 | 1
 
+// Only allowlisted key identifiers leave the Aye window. Never send editor contents.
+export function petKeyChannel() {
+    try {
+        return new BroadcastChannel('aye.pet.keycap')
+    } catch {
+        return undefined
+    }
+}
+
+// The same allowlist controls what leaves the main window and what the pet displays.
+const symbols = new Map(
+    Object.entries({
+        Escape: 'Esc',
+        PrintScreen: 'PrtSc',
+        ScrollLock: 'ScrLk',
+        Pause: 'Pause',
+        Backquote: '`',
+        Minus: '−',
+        Equal: '=',
+        Backspace: '⌫',
+        Insert: 'Ins',
+        Home: 'Home',
+        PageUp: 'PgUp',
+        Tab: 'Tab',
+        BracketLeft: '[',
+        BracketRight: ']',
+        Backslash: '\\',
+        Delete: 'Del',
+        End: 'End',
+        PageDown: 'PgDn',
+        CapsLock: 'Caps',
+        Semicolon: ';',
+        Quote: "'",
+        Enter: '↵',
+        ShiftLeft: 'L⇧',
+        ShiftRight: 'R⇧',
+        Comma: ',',
+        Period: '.',
+        Slash: '/',
+        ControlLeft: 'LCtrl',
+        ControlRight: 'RCtrl',
+        MetaLeft: 'LWin',
+        MetaRight: 'RWin',
+        AltLeft: 'LAlt',
+        AltRight: 'RAlt',
+        ContextMenu: 'Menu',
+        Space: 'Space',
+        ArrowUp: '↑',
+        ArrowDown: '↓',
+        ArrowLeft: '←',
+        ArrowRight: '→',
+    }),
+)
+
+export function petKeyName(code: string) {
+    if (/^Key[A-Z]$/.test(code)) return code.slice(3)
+    if (/^Digit[0-9]$/.test(code)) return code.slice(5)
+    if (/^F(?:[1-9]|1[0-2])$/.test(code)) return code
+    return symbols.get(code)
+}
+
+const punctuation = new Map([['-', 'Minus']])
+for (const [code, name] of symbols) {
+    if (name.length === 1 && name.charCodeAt(0) < 128) punctuation.set(name, code)
+}
+
+// Some Windows input sources provide a virtual key but no scan code in WebView2.
+function petKeyCode(event: KeyboardEvent) {
+    if (event.code && event.code !== 'Unidentified') return event.code
+    if (event.location === KeyboardEvent.DOM_KEY_LOCATION_NUMPAD) return
+    if (/^[a-z]$/i.test(event.key)) return 'Key' + event.key.toUpperCase()
+    if (/^[0-9]$/.test(event.key)) return 'Digit' + event.key
+    if (event.key === ' ') return 'Space'
+    if (event.key.length === 1) return punctuation.get(event.key)
+    if (/^(Shift|Control|Alt|Meta)$/.test(event.key)) {
+        if (event.location === KeyboardEvent.DOM_KEY_LOCATION_LEFT) return event.key + 'Left'
+        if (event.location === KeyboardEvent.DOM_KEY_LOCATION_RIGHT) return event.key + 'Right'
+        return
+    }
+    return event.key
+}
+
+function canShowKey(event: Event) {
+    const target = event.composedPath()[0]
+    if (!(target instanceof HTMLElement)) return false
+    if (target.closest('input:not([type="search"]), select, [autocomplete="one-time-code"]')) return false
+    if (target.closest('[data-pet-keys]')) return true
+    return (
+        !target.isContentEditable &&
+        !target.closest('textarea, [contenteditable], dialog, [role="dialog"], [role="textbox"], [role="combobox"]')
+    )
+}
+
+export function linkPetKeys() {
+    const channel = petKeyChannel()
+    if (!channel) return
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    let pendingRelease: EventTarget | null = null
+    function press(event: KeyboardEvent) {
+        if (!event.isTrusted || event.repeat) return
+        if (event.type === 'keyup' && pendingRelease !== event.target) return
+        pendingRelease = null
+        if (reduced.matches || !canShowKey(event)) return
+        const code = petKeyCode(event)
+        if (code && petKeyName(code)) channel?.postMessage(code)
+        // An IME can emit both a Process down and a Process up before the actual keyup.
+        else if (event.key === 'Process' || event.keyCode === 229) {
+            pendingRelease = event.target
+        }
+    }
+    function focus(event: FocusEvent) {
+        pendingRelease = null
+        if (!canShowKey(event)) channel?.postMessage(null)
+    }
+    function leave() {
+        pendingRelease = null
+        channel?.postMessage(null)
+    }
+    window.addEventListener('blur', leave)
+    window.addEventListener('keydown', press, true)
+    window.addEventListener('keyup', press, true)
+    window.addEventListener('focusin', focus, true)
+    return () => {
+        window.removeEventListener('blur', leave)
+        window.removeEventListener('keydown', press, true)
+        window.removeEventListener('keyup', press, true)
+        window.removeEventListener('focusin', focus, true)
+        leave()
+        channel.close()
+    }
+}
+
 // Deadlines share the gaze sampler's clock. No idle callbacks survive a drag or a nap.
 export class PetBehavior {
     mood: Mood = 'awake'
@@ -64,6 +196,10 @@ export class PetBehavior {
 
     clearStroke() {
         this.stroke = undefined
+    }
+
+    wakeForKey(now: number) {
+        if (this.mood === 'sleeping' || this.mood === 'waking') this.setMood('awake', now)
     }
 
     update(now: number, distance: number, moved: boolean, idle: boolean, side: Side) {

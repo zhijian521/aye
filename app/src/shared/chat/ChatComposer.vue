@@ -49,6 +49,7 @@ defineExpose({ focus })
         <slot name="context" />
         <textarea
             ref="input"
+            data-pet-keys
             v-model="draft"
             :aria-label="label"
             :placeholder="placeholder"

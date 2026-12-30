@@ -397,7 +397,6 @@ test('feature-local files only select their own tests', () => {
         ['app/src/features/project-todos/TaskDeleteButton.vue', 'todo-agenda'],
         ['app/src/features/project-todos/TodoArchiveDialog.vue', 'todos.archive'],
         ['app/src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
-        ['app/src/features/notes/NotesPage.vue', 'notes'],
         ['app/src/features/notes/NotePasswordForm.vue', 'notes.editor'],
         ['app/src/features/notes/MarkdownEditor.vue', 'notes.editor'],
         ['app/src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy.characters'],
@@ -563,9 +562,10 @@ test('workbench pages select their direct browser consumers', () => {
             'shell',
         ])
     }
-    for (const file of ['QuickComposer.vue', 'useQuickComposer.ts']) {
-        assert.deepEqual(selectChecks(['app/src/features/workbench/' + file]).web, ['agent.assistant', 'home.composer'])
-    }
+    assert.deepEqual(selectChecks(['app/src/features/workbench/useQuickComposer.ts']).web, [
+        'agent.assistant',
+        'home.composer',
+    ])
     assert.deepEqual(selectChecks(['app/src/features/workbench/QuickInputDialog.vue']).web, ['home.composer', 'shell'])
     for (const [path, modules] of [
         ['app/src/features/account/AccountDialogs.vue', ['account']],
@@ -575,7 +575,7 @@ test('workbench pages select their direct browser consumers', () => {
         ['app/src/features/account/admin/AdminRecords.vue', ['admin']],
         ['app/src/features/account/admin/admin-api.ts', ['admin']],
         ['app/src/features/account/ServiceSettings.vue', ['account', 'settings']],
-        ['app/src/features/settings/SettingsPage.vue', ['settings']],
+        ['app/src/features/settings/SettingsPage.vue', ['settings', 'settings.pet']],
         ['app/src/features/settings/SearchEngineSettings.vue', ['home', 'settings']],
         ['app/src/features/settings/LanguageSettings.vue', ['localization', 'settings']],
         ['app/src/features/components/catalog.ts', ['components']],
@@ -611,7 +611,9 @@ test('workbench pages select their direct browser consumers', () => {
         ['app/src/features/agent/SessionLinks.vue', ['agent.sidebar', 'shell']],
         ['app/src/features/agent/ChatSessionLinks.vue', ['agent.sidebar', 'shell']],
         ['app/src/features/agent/ProjectSessionLinks.vue', ['agent.sidebar', 'shell']],
-        ['app/src/shared/chat/ChatComposer.vue', ['shared.chat']],
+        ['app/src/features/workbench/QuickComposer.vue', ['agent.assistant', 'home.composer', 'settings.pet']],
+        ['app/src/features/notes/NotesPage.vue', ['notes', 'settings.pet']],
+        ['app/src/shared/chat/ChatComposer.vue', ['settings.pet', 'shared.chat']],
         ['app/src/shared/markdown/MarkdownDocument.vue', ['agent', 'habits', 'notes']],
         ['app/src/shared/markdown/markdown.css', ['agent', 'habits', 'notes']],
         ['app/src/shared/markdown/highlighting.ts', ['agent', 'habits', 'notes']],

@@ -10,6 +10,30 @@ export type PetDrop =
     | { kind: 'file'; file: ChatAttachment }
     | { kind: 'error'; reason: 'unsupported' | 'limit' | 'read' }
 export type PetAction = PetShortcut | PetDrop
+type PetControl =
+    | `Key${Uppercase<string>}`
+    | `Digit${number}`
+    | 'Minus'
+    | 'Equal'
+    | 'BracketLeft'
+    | 'BracketRight'
+    | 'Backslash'
+    | 'Semicolon'
+    | 'Quote'
+    | 'Comma'
+    | 'Period'
+    | 'Slash'
+    | 'ArrowLeft'
+    | 'ArrowRight'
+    | 'ArrowUp'
+    | 'ArrowDown'
+    | 'Backspace'
+    | 'Enter'
+    | 'Space'
+    | 'Tab'
+    | 'Escape'
+export type PetActivity = 'rest' | 'clear' | 'input' | 'left' | 'right' | 'both' | { control: PetControl }
+export type PetGaze = [x: number, y: number, idle: boolean, dock: -1 | 0 | 1, activity: PetActivity]
 
 /** 桌宠只接收当前气泡的文案与一次性标识，不持有任务 ID 或工作区权限。 */
 export interface PetNotice {

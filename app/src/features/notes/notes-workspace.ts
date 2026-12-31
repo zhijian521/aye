@@ -175,21 +175,26 @@ export function createNotesWorkspace(
     function refresh() {
         if (pendingRead) return pendingRead
         const version = epoch
-        pendingRead = readLibrary()
-            .then((next) => {
+        pendingRead = (async () => {
+            try {
+                // Selecting a space synchronously starts a fresh read for its own epoch.
+                if (storage && !storage.current.value) {
+                    await storage.ready()
+                    if (version !== epoch) return pendingRead
+                }
+                const next = await readLibrary()
                 if (version !== epoch) return
                 publish(next, false)
                 error.value = ''
-            })
-            .catch((cause) => {
+            } catch (cause) {
                 if (version === epoch) error.value = cause instanceof Error ? cause.message : t('notes.localReadError')
-            })
-            .finally(() => {
+            } finally {
                 if (version === epoch) {
                     loading.value = false
                     pendingRead = undefined
                 }
-            })
+            }
+        })()
         return pendingRead
     }
 
@@ -244,6 +249,7 @@ export function createNotesWorkspace(
     onScopeDispose(() => {
         storage?.beforeSwitch.delete(retryDrafts)
         epoch++
+        pendingRead = undefined
         sync.reset()
         channel?.close()
         window.removeEventListener('focus', focus)

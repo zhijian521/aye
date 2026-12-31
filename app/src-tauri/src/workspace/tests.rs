@@ -317,6 +317,83 @@ fn selecting_spaces_persists_defaults_and_preserves_explicit_choices() {
 }
 
 #[test]
+fn note_reads_only_return_the_requested_part_in_the_active_space() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let lease = local(&mut db);
+    let read = json!({"op":"readObject","kind":"notes","lease":lease});
+    let mut catalog = read.clone();
+    catalog["part"] = json!("library");
+    assert_eq!(execute(&mut db, &catalog, None).unwrap(), Value::Null);
+
+    let mut bodies = serde_json::Map::new();
+    let entries: Vec<_> = (0..7)
+        .map(|i| {
+            let body = format!("笔记 {i}\0\n{}", "x".repeat(95000));
+            let hash = format!("{:x}", Sha256::digest(body.as_bytes()));
+            bodies.insert(hash.clone(), Value::String(body));
+            json!({"id":uuid(),"kind":"document","title":format!("笔记 {i}"),"updatedAt":i,
+                "deletedAt":null,"parentId":null,"hash":hash})
+        })
+        .collect();
+    let library = json!({"generation":5,"entries":entries,"baseline":{"owner":"previous","catalog":{"entries":[]}}});
+    let data = json!({"library":library,"bodies":bodies,"drafts":[{
+        "id":uuid(),"documentId":entries[0]["id"],"title":"草稿","baseHash":entries[0]["hash"],
+        "updatedAt":9,"markdown":"尚未保存"
+    }]});
+    let mut write =
+        json!({"op":"writeObject","kind":"notes","lease":lease,"version":0,"data":data});
+    assert_eq!(execute(&mut db, &write, None).unwrap(), 1);
+    assert_eq!(
+        execute(&mut db, &catalog, None).unwrap(),
+        json!({"version":1,"data":{"library":library}})
+    );
+
+    let keys: Vec<_> = entries.iter().map(|entry| entry["hash"].clone()).collect();
+    let mut query = read.clone();
+    query["part"] = json!("bodies");
+    query["hashes"] = json!(&keys[..6]);
+    bodies.remove(keys[6].as_str().unwrap());
+    assert_eq!(
+        execute(&mut db, &query, None).unwrap(),
+        json!({"version":1,"data":{"bodies":bodies}})
+    );
+    query["hashes"] = json!(["0".repeat(64)]);
+    assert_eq!(
+        execute(&mut db, &query, None).unwrap()["data"],
+        json!({"bodies":{}})
+    );
+    for invalid in [json!(keys), json!([]), json!(["bad"]), Value::Null] {
+        query["hashes"] = invalid;
+        assert_eq!(execute(&mut db, &query, None), Err(Error::Invalid));
+    }
+    write["version"] = json!(1);
+    write["part"] = json!("library");
+    assert_eq!(execute(&mut db, &write, None), Err(Error::Invalid));
+    assert_eq!(
+        execute(&mut db, &read, None).unwrap(),
+        json!({"version":1,"data":data})
+    );
+    for (kind, part) in [("bookmarks", "library"), ("notes", "drafts")] {
+        let bad = json!({"op":"readObject","kind":kind,"part":part,"lease":lease});
+        assert_eq!(execute(&mut db, &bad, None), Err(Error::Invalid));
+    }
+    db.execute("UPDATE objects SET data='[]' WHERE kind='notes'", [])
+        .unwrap();
+    query["hashes"] = json!([keys[0]]);
+    assert_eq!(execute(&mut db, &query, None), Err(Error::Invalid));
+    assert_eq!(execute(&mut db, &catalog, None), Err(Error::Invalid));
+    let account = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("alice"),
+    )
+    .unwrap();
+    assert_eq!(execute(&mut db, &catalog, None), Err(Error::Changed));
+    catalog["lease"] = account["lease"].clone();
+    assert_eq!(execute(&mut db, &catalog, None).unwrap(), Value::Null);
+}
+
+#[test]
 fn workbench_preferences_keep_order_and_pending_state_in_their_own_space() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("test.db");

@@ -92,13 +92,16 @@ type Stored<T> = { version: number; data: T }
 
 export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial: () => T) {
     let pending = Promise.resolve()
-    async function transaction<R>(
-        use: (data: T, save: (next: T) => void, space: Space) => R,
+    async function transaction<R, K extends keyof T>(
+        use: (data: Pick<T, K>, save: (next: T) => void, space: Space) => R,
         selected: Promise<Space>,
+        part?: K,
+        hashes?: string[],
     ) {
         const space = await selected
+        const query = part === undefined ? { kind } : { kind, part, hashes }
         for (let attempt = 0; attempt < 4; attempt++) {
-            let stored = await workspace.run<Stored<T> | null>('readObject', { kind }, space)
+            let stored = await workspace.run<Stored<Pick<T, K>> | null>('readObject', query, space)
             if (!stored) {
                 const data = initial()
                 try {
@@ -127,16 +130,23 @@ export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial
         }
         throw new Error(t('syncSettings.listChanged'))
     }
-    return function access<R>(use: (data: T, save: (next: T) => void, space: Space) => R) {
+    function enqueue<R>(run: (selected: Promise<Space>) => Promise<R>) {
         const selected = workspace.ready()
         void selected.catch(() => {})
-        const result = pending.then(() => transaction(use, selected))
+        const result = pending.then(() => run(selected))
         pending = result.then(
             () => {},
             () => {},
         )
         return result
     }
+    function access<R>(use: (data: T, save: (next: T) => void, space: Space) => R) {
+        return enqueue((selected) => transaction(use, selected))
+    }
+    // Partial snapshots share the write queue, but never expose a save callback to callers.
+    access.readPart = <K extends keyof T & string>(part: K, hashes?: string[]) =>
+        enqueue((selected) => transaction((data) => data[part], selected, part, hashes))
+    return access
 }
 
 export function moduleSession<T extends { owner: string }>(

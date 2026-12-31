@@ -69,7 +69,7 @@ export function configureNotesStorage(workspace?: Workspace) {
 }
 
 export async function readLibrary() {
-    if (storage) return storage((data) => data.library)
+    if (storage) return storage.readPart('library')
     return (await (await openNotes()).get('library', key)) ?? emptyLibrary
 }
 
@@ -84,7 +84,7 @@ export async function pendingNotes() {
 
 export async function readBody(hash: string) {
     const markdown = storage
-        ? await storage((data) => data.bodies[hash])
+        ? (await storage.readPart('bodies', [hash]))[hash]
         : await (await openNotes()).get('bodies', hash)
     if (markdown === undefined) throw new Error(t('notes.bodyMissing'))
     return markdown
@@ -114,7 +114,11 @@ export async function readNoteExcerpts(hashes: string[]) {
             .slice(0, 100)
         return { encrypted: false, text }
     }
-    if (storage) return storage((data) => hashes.map((hash) => excerpt(data.bodies[hash])))
+    if (!hashes.length) return []
+    if (storage) {
+        const bodies = await storage.readPart('bodies', hashes)
+        return hashes.map((hash) => excerpt(bodies[hash]))
+    }
     const db = await openNotes()
     return Promise.all(hashes.map(async (hash) => excerpt(await db.get('bodies', hash))))
 }

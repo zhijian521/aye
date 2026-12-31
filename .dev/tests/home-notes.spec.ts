@@ -4,6 +4,91 @@ import { minimumViewport, standardViewport } from './fixtures/desktop-viewport'
 import { checkHomeRows, home, navigation } from './fixtures/home'
 import { useDesktopShell } from './fixtures/workbench'
 
+test(
+    'desktop home waits for its space, reads six bodies once and refreshes only changed notes',
+    { tag: ['@home-notes', '@notes.sync'] },
+    async ({ page }) => {
+        const bodies: Record<string, string> = {}
+        function body(text: string) {
+            const hash = createHash('sha256').update(text).digest('hex')
+            bodies[hash] = text
+            return hash
+        }
+        const entries = Array.from({ length: 7 }, (_, index) => ({
+            id: randomUUID(),
+            kind: 'document',
+            title: '文档 ' + index,
+            hash: body(
+                index === 1 ? 'aye:encrypted-note:2:once:salt:device:ticket:iv:' + 'x'.repeat(600) : '正文 ' + index,
+            ),
+            updatedAt: Date.now() - index * 60000,
+            deletedAt: null,
+            parentId: null,
+        }))
+        let generation = 1
+        const reads: (string | string[])[] = []
+        let fail = false
+        let select!: () => void
+        const selected = new Promise<void>((resolve) => (select = resolve))
+        await page.exposeFunction(
+            'testWorkspace',
+            async (req: { op: string; kind: string; part?: string; hashes?: string[] }) => {
+                if (req.op === 'select') {
+                    await selected
+                    return { id: 'guest', lease: 'local', owner: null, settings: {} }
+                }
+                if (req.op === 'board') return { revision: 1, projects: [] }
+                if (req.op === 'archive') return 0
+                if (req.kind !== 'notes') return req.op === 'writeObject' ? 1 : null
+                reads.push(req.part === 'bodies' ? (req.hashes ?? []) : (req.part ?? req.op))
+                if (fail) throw new Error('busy')
+                const data =
+                    req.part === 'library'
+                        ? { library: { generation, entries } }
+                        : { bodies: Object.fromEntries((req.hashes ?? []).map((key) => [key, bodies[key]])) }
+                return { version: generation, data }
+            },
+        )
+        await page.addInitScript(() => {
+            Object.assign(window, {
+                isTauri: true,
+                __TAURI_INTERNALS__: {
+                    metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+                    transformCallback: () => 1,
+                    invoke: async (command: string, args: { request: unknown }) =>
+                        command === 'workspace_data'
+                            ? Reflect.get(window, 'testWorkspace')(args.request)
+                            : command === 'plugin:event|listen'
+                              ? 1
+                              : false,
+                },
+            })
+        })
+        await page.goto('/')
+        const card = home(page).locator('.notes-card')
+        await expect(card).toBeVisible()
+        const focus = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await focus()
+        select()
+        const lines = card.locator('.excerpt')
+        await expect(lines).toHaveText(['正文 0', '笔记已加密', '正文 2', '正文 3', '正文 4', '正文 5'])
+        expect(reads).toEqual(['library', entries.slice(0, 6).map((entry) => entry.hash)])
+        fail = true
+        await focus()
+        const retry = card.getByRole('button', { name: '重新读取' })
+        await expect(retry).toBeVisible()
+        fail = false
+        await retry.click()
+        await expect(lines).toHaveCount(6)
+        expect(reads.slice(2)).toEqual(['library', 'library'])
+        entries[2].hash = body('有新内容')
+        generation++
+        await focus()
+        await expect(lines.nth(2)).toHaveText('有新内容')
+        expect(reads.slice(4)).toEqual(['library', [entries[2].hash]])
+    },
+)
+
 async function openHomeWithNotes(page: Page) {
     await useDesktopShell(page)
     await page.goto('/')

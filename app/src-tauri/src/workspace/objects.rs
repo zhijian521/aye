@@ -33,6 +33,12 @@ fn valid_activity(value: &Value) -> bool {
     })
 }
 
+fn valid_hash(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
 fn validate_plan(plan: &Value) -> Result<()> {
     let note = text(&plan["noteId"])?;
     let days = plan["weekdays"].as_array().ok_or(Error::Invalid)?;
@@ -48,14 +54,9 @@ fn validate_plan(plan: &Value) -> Result<()> {
             .iter()
             .any(|day| !day.as_u64().is_some_and(|n| n <= 6 && seen.insert(n)))
         || sections.len() != 7
-        || sections.iter().any(|key| {
-            !key.as_str().is_some_and(|s| {
-                s.is_empty()
-                    || (s.len() == 64
-                        && s.bytes()
-                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
-            })
-        })
+        || sections
+            .iter()
+            .any(|key| !key.as_str().is_some_and(|s| s.is_empty() || valid_hash(s)))
     {
         return Err(Error::Invalid);
     }
@@ -373,6 +374,53 @@ pub(super) fn validate(kind: &str, data: &Value) -> Result<()> {
     }
 }
 
+enum ObjectRead<'a> {
+    Full,
+    Library,
+    Bodies(&'a [Value]),
+}
+
+impl<'a> ObjectRead<'a> {
+    fn parse(req: &'a Value) -> Result<Self> {
+        match (req["kind"].as_str(), req.get("part"), req.get("hashes")) {
+            (_, None, None) => Ok(Self::Full),
+            (Some("notes"), Some(part), None) if part == "library" => Ok(Self::Library),
+            (Some("notes"), Some(part), Some(Value::Array(keys)))
+                if part == "bodies"
+                    && (1..=6).contains(&keys.len())
+                    && keys.iter().all(|key| key.as_str().is_some_and(valid_hash)) =>
+            {
+                Ok(Self::Bodies(keys))
+            }
+            _ => Err(Error::Invalid),
+        }
+    }
+
+    fn read(self, raw: &str) -> Result<Value> {
+        match self {
+            Self::Full => decode(raw),
+            Self::Library => {
+                // Serde skips the large bodies and drafts without allocating their strings.
+                #[derive(serde::Deserialize)]
+                struct Catalog {
+                    library: serde_json::Map<String, Value>,
+                }
+                let catalog: Catalog = serde_json::from_str(raw).map_err(|_| Error::Invalid)?;
+                Ok(json!({"library":catalog.library}))
+            }
+            Self::Bodies(keys) => {
+                let mut data = decode(raw)?;
+                let bodies = data
+                    .get_mut("bodies")
+                    .and_then(Value::as_object_mut)
+                    .ok_or(Error::Invalid)?;
+                bodies.retain(|key, _| keys.iter().any(|v| v == key.as_str()));
+                Ok(json!({"bodies":bodies}))
+            }
+        }
+    }
+}
+
 pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     let kind = text(&req["kind"])?;
     if !matches!(
@@ -384,6 +432,7 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     // Assistant settings belong to the device, including across sign-in and sign-out.
     let space = if kind == "alarms" { "guest" } else { space };
     if req["op"] == "readObject" {
+        let read = ObjectRead::parse(req)?;
         let row: Option<(i64, String)> = db
             .query_row(
                 "SELECT version,data FROM objects WHERE space=? AND kind=?",
@@ -391,10 +440,15 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
-        return match row {
-            Some((version, data)) => Ok(json!({"version":version,"data":decode(&data)?})),
-            None => Ok(Value::Null),
+        let Some((version, raw)) = row else {
+            return Ok(Value::Null);
         };
+        let mut result = json!({"version":version});
+        result["data"] = read.read(&raw)?;
+        return Ok(result);
+    }
+    if req.get("part").is_some() || req.get("hashes").is_some() {
+        return Err(Error::Invalid);
     }
     let version = number(&req["version"])?;
     let data = &req["data"];

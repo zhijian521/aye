@@ -1,5 +1,9 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { appendFileSync, existsSync } from 'node:fs'
+import { constants } from 'node:os'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -8,12 +12,12 @@ import { typeChecks } from './typecheck.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
-function stage(label, action) {
+async function stage(label, action) {
     const started = performance.now()
     console.log(`[开始] ${new Date().toISOString()} ${label}`)
     let code = 0
     try {
-        return action()
+        return await action()
     } catch (error) {
         code = error.status ?? error.signal ?? 1
         throw error
@@ -23,20 +27,93 @@ function stage(label, action) {
     }
 }
 
+function checkExit({ status, signal, error }) {
+    if (error) throw error
+    if (status !== 0) throw Object.assign(new Error(`子进程失败（${status ?? signal}）`), { status, signal })
+}
+
 function run(command, args, overrides) {
-    const result = spawnSync(command, args, { cwd: root, stdio: 'inherit', env: { ...process.env, ...overrides } })
-    if (result.error) throw result.error
-    if (result.status !== 0)
-        throw Object.assign(new Error(`子进程失败（${result.status ?? result.signal}）`), {
-            status: result.status,
-            signal: result.signal,
-        })
+    checkExit(spawnSync(command, args, { cwd: root, stdio: 'inherit', env: { ...process.env, ...overrides } }))
+}
+
+function npmArgs(args) {
+    const cli = process.env.npm_execpath
+    if (!cli) throw new Error('请从 npm run 启动测试命令')
+    return [cli, ...args]
 }
 
 function npm(args, overrides) {
-    const cli = process.env.npm_execpath
-    if (!cli) throw new Error('请从 npm run 启动测试命令')
-    run(process.execPath, [cli, ...args], overrides)
+    run(process.execPath, npmArgs(args), overrides)
+}
+
+const sourceCheck = { label: '源码', args: ['run', 'check:source'] }
+const serverCheck = { label: '服务端', args: ['--prefix', 'server', 'run', 'check'], env: { AYE_TEST_MYSQL: '0' } }
+
+async function parallelChecks() {
+    const active = new Set()
+    let interrupted
+    function stop(signal) {
+        if (interrupted) return
+        interrupted = signal
+        for (const child of active) {
+            if (!child.pid || child.exitCode !== null || child.signalCode !== null) continue
+            // npm 下面还有 shell、编译器和用例进程。只终止本轮创建的独立进程树。
+            try {
+                if (process.platform === 'win32') {
+                    const taskkill = join(process.env.SystemRoot, 'System32', 'taskkill.exe')
+                    execFileSync(taskkill, ['/pid', String(child.pid), '/t', '/f'], {
+                        windowsHide: true,
+                        stdio: 'ignore',
+                    })
+                } else {
+                    process.kill(-child.pid, 'SIGKILL')
+                }
+            } catch (error) {
+                if (error.code !== 'ESRCH' && child.kill()) console.warn(`未能确认子进程树已全部停止（${child.pid}）`)
+            }
+        }
+    }
+
+    async function start({ label, args, env }) {
+        const child = spawn(process.execPath, npmArgs(args), {
+            cwd: root,
+            env: { ...process.env, ...env },
+            detached: true,
+            windowsHide: true,
+            stdio: ['ignore', 'pipe', 'pipe'],
+        })
+        active.add(child)
+        for (const [input, write] of [
+            [child.stdout, console.log],
+            [child.stderr, console.error],
+        ]) {
+            createInterface({ input, crlfDelay: Infinity }).on('line', (line) => write(`[${label}] ${line}`))
+        }
+        try {
+            const [status, signal] = await once(child, 'close')
+            checkExit({ status, signal })
+        } finally {
+            active.delete(child)
+        }
+    }
+
+    const checks = [sourceCheck, serverCheck]
+    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']
+    if (process.platform === 'win32') signals.push('SIGBREAK')
+    for (const signal of signals) process.on(signal, stop)
+    try {
+        const outcomes = await Promise.allSettled(checks.map((check) => stage(check.label, () => start(check))))
+        if (interrupted) {
+            const status = 128 + constants.signals[interrupted]
+            throw Object.assign(new Error(`并行检查已中断（${interrupted}）`), { status, interrupted })
+        }
+        const failures = outcomes.flatMap((outcome, i) =>
+            outcome.status === 'rejected' ? [`${checks[i].label} · ${outcome.reason.message}`] : [],
+        )
+        if (failures.length) throw new Error(failures.join('\n'))
+    } finally {
+        for (const signal of signals) process.off(signal, stop)
+    }
 }
 
 function playwright(modules, { list, production, count, logic, completedLogic, 'last-failed': lastFailed } = {}) {
@@ -138,12 +215,13 @@ function writeGitHubOutputs(plan) {
     )
 }
 
-function checkChanged({
+async function checkChanged({
     base,
     list,
     'dry-run': dryRun,
     'github-output': githubOutput,
     'frontend-only': frontendOnly,
+    serial,
     production,
     task,
     module,
@@ -166,6 +244,9 @@ function checkChanged({
     manualChecks(plan)
     if (githubOutput) writeGitHubOutputs(plan)
     const { web, source, package: componentPackage, server, windows, logic } = plan
+    const runSource = web === 'full' || source
+    const parallel = runSource && server && !frontendOnly && !serial && !process.env.CI
+    if (parallel && !list && !githubOutput) console.log('本机并行计划 · 源码与服务端')
     const productionBrowser = production || web === 'full'
     const runLogic = () => playwright(logic, { logic: true, list, count: dryRun && !list })
     const runBrowser = () =>
@@ -179,55 +260,53 @@ function checkChanged({
         ) {
             console.log('范围预览未加载 Playwright，安装依赖后可用 --list 查看用例')
         } else {
-            if (logic.length) stage('逻辑用例清单', runLogic)
-            if (web.length) stage('浏览器用例清单', runBrowser)
+            if (logic.length) await stage('逻辑用例清单', runLogic)
+            if (web.length) await stage('浏览器用例清单', runBrowser)
         }
         return
     }
 
-    if (web === 'full' || source) npm(['run', 'check:source'])
-    if (logic.length) stage('逻辑用例', runLogic)
-    if (web === 'full' || componentPackage) stage('组件包', () => npm(['run', 'test:package']))
+    if (parallel) await parallelChecks()
+    else if (runSource) npm(sourceCheck.args)
+    if (logic.length) await stage('逻辑用例', runLogic)
+    if (web === 'full' || componentPackage) await stage('组件包', () => npm(['run', 'test:package']))
     if (web.length) {
         if (productionBrowser)
-            stage('隔离测试构建', () =>
+            await stage('隔离测试构建', () =>
                 run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', 'app', '--mode', 'e2e']),
             )
-        stage('浏览器回归', runBrowser)
+        await stage('浏览器回归', runBrowser)
     }
     if (frontendOnly) return
-    if (server) stage('服务端', () => npm(['--prefix', 'server', 'run', 'check'], { AYE_TEST_MYSQL: '0' }))
+    if (server && !parallel) await stage(serverCheck.label, () => npm(serverCheck.args, serverCheck.env))
     if (windows) {
         const manifest = ['--manifest-path', 'app/src-tauri/Cargo.toml']
-        stage('Rust 格式', () => run('cargo', ['fmt', ...manifest, '--', '--check']))
+        await stage('Rust 格式', () => run('cargo', ['fmt', ...manifest, '--', '--check']))
         if (process.platform !== 'win32') throw new Error('请在 Windows 或 CI 补跑原生回归')
         // Source checks ran earlier in this run only when the plan asked for them.
-        stage('正式前端构建', () =>
-            run(process.execPath, [
-                '.dev/scripts/frontend-build.mjs',
-                ...(web === 'full' || source ? ['--typechecked'] : []),
-            ]),
+        await stage('正式前端构建', () =>
+            run(process.execPath, ['.dev/scripts/frontend-build.mjs', ...(runSource ? ['--typechecked'] : [])]),
         )
-        stage('Windows 原生测试', () => run('cargo', ['test', ...manifest, '--release', '--locked']))
+        await stage('Windows 原生测试', () => run('cargo', ['test', ...manifest, '--release', '--locked']))
     }
 }
 
-function checkSource() {
+async function checkSource() {
     for (const { name, args, cache } of typeChecks(!process.env.CI)) {
         const mode = !cache ? '完整' : existsSync(new URL('../../' + cache, import.meta.url)) ? '增量' : '首次'
-        stage(name + '类型检查（' + mode + '）', () => run(process.execPath, args))
+        await stage(name + '类型检查（' + mode + '）', () => run(process.execPath, args))
     }
     for (const task of ['test:architecture', 'test:localization', 'test:scopes']) {
-        stage(task, () => npm(['run', task]))
+        await stage(task, () => npm(['run', task]))
     }
-    stage('文件格式', () => run(process.execPath, ['.dev/scripts/style-check.mjs']))
-    stage('源码格式', () => run(process.execPath, ['.dev/scripts/format.mjs', '--check']))
+    await stage('文件格式', () => run(process.execPath, ['.dev/scripts/style-check.mjs']))
+    await stage('源码格式', () => run(process.execPath, ['.dev/scripts/format.mjs', '--check']))
 }
 
 function main() {
     const [mode, ...args] = process.argv.slice(2)
     if (mode === 'source') {
-        checkSource()
+        return checkSource()
     } else if (mode === 'module') {
         const { values, positionals } = parseArgs({
             args,
@@ -257,6 +336,7 @@ function main() {
                 list: { type: 'boolean' },
                 base: { type: 'string' },
                 'dry-run': { type: 'boolean' },
+                serial: { type: 'boolean' },
                 ...(mode === 'changed' ? { 'frontend-only': { type: 'boolean' } } : {}),
                 'github-output': { type: 'boolean' },
                 production: { type: 'boolean' },
@@ -264,15 +344,15 @@ function main() {
                 module: { type: 'string', multiple: true },
             },
         })
-        checkChanged(values)
+        return checkChanged(values)
     } else {
         throw new Error('请运行 npm run test:module、npm run test:changed 或 npm run verify')
     }
 }
 
 try {
-    stage(process.argv[2] === 'source' ? '源码检查合计' : '验证总计', main)
+    await stage(process.argv[2] === 'source' ? '源码检查合计' : '验证总计', main)
 } catch (error) {
     console.error(error.message)
-    process.exitCode = 1
+    process.exitCode = error.interrupted ? error.status : 1
 }

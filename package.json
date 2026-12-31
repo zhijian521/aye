@@ -36,7 +36,7 @@
         "verify": "node .dev/scripts/test.mjs verify",
         "module:info": "node .dev/scripts/module-info.mjs",
         "module:catalog:write": "node .dev/scripts/module-info.mjs --write-docs",
-        "test:scopes": "node --check .dev/scripts/test.mjs && node --check .dev/scripts/module-info.mjs && node .dev/scripts/module-info.mjs --check-docs && node --test .dev/tests/test-scopes.test.mjs",
+        "test:scopes": "node --check .dev/scripts/test.mjs && node --check .dev/scripts/module-info.mjs && node .dev/scripts/module-info.mjs --check-docs && node --test .dev/tests/test-scopes.test.mjs .dev/tests/verify.test.mjs",
         "test:package": "npm run build:lib && tsc -p .dev/tests/tsconfig.json && node --test .dev/tests/package.test.mjs",
         "build": "npm run build:frontend && npm run build:lib",
         "build:lib": "vite build app --config app/vite.lib.config.ts && vue-tsc -p app/tsconfig.lib.json",

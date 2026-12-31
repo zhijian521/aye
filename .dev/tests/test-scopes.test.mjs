@@ -814,10 +814,12 @@ test('docs and infrastructure select different gates and unknown paths fall back
         '.dev/scripts/frontend-build.mjs',
         '.dev/scripts/test.mjs',
         '.dev/scripts/test-scopes.mjs',
+        '.dev/tests/verify.test.mjs',
         '.dev/scripts/module-catalog.mjs',
         '.dev/scripts/module-info.mjs',
     ]) {
         const infrastructure = selectChecks([path])
+        assert.ok(!infrastructure.reasons[0].unknown, path)
         assert.equal(infrastructure.web, 'full', path)
         assert.equal(infrastructure.server && infrastructure.windows, true, path)
     }

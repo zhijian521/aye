@@ -377,7 +377,7 @@ const rules = [
     [/^\.dev\/tests\/fixtures\/home\.ts$/, ['web:home', 'web:account.service', 'web:home-notes', 'web:bookmarks']],
     [/^\.dev\/tests\/theme\.spec\.ts$/, ['web:settings', 'web:agent', 'web:components', 'web:home', 'web:notes']],
     [
-        /^\.github\/workflows\/|^\.dev\/hooks\/|^\.editorconfig$|^\.prettierrc\.json$|^\.prettierignore$|^\.dev\/playwright\/playwright\.logic\.config\.ts$|^\.dev\/scripts\/(?:typecheck|frontend-build|style-check|format|install-hooks|test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^\.dev\/tests\/test-scopes\.test\.mjs$/,
+        /^\.github\/workflows\/|^\.dev\/hooks\/|^\.editorconfig$|^\.prettierrc\.json$|^\.prettierignore$|^\.dev\/playwright\/playwright\.logic\.config\.ts$|^\.dev\/scripts\/(?:typecheck|frontend-build|style-check|format|install-hooks|test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^\.dev\/tests\/(?:test-scopes|verify)\.test\.mjs$/,
         fullChecks,
     ],
     [/^\.dev\/tests\/(architecture\.test\.mjs|localization\.test\.mjs|tsconfig\.workbench\.json)$/, ['source']],

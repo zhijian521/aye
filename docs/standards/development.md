@@ -105,6 +105,7 @@ npm run verify
 - 功能内改动通常运行源码检查和相关模块开发用例。`npm run test:changed -- --production` 按同一范围改跑生产用例。`web:full` 依次执行与 `npm run check` 相同的源码检查、组件包检查和完整生产 Web 回归，不代表同时选中了服务端或 Windows。
 - 指定的模块、任务追加检查与 Git 改动取并集。输出中的方括号标示代码归属，箭头右侧是实际检查。选择 `ui` 仍会保留所有路径要求的检查。没有改动也没有指定模块时，普通快测需显式指定模块。
 - 安装依赖后，`npm run verify -- --dry-run` 通过 Playwright 清单统计去重后的用例数，`npm run verify -- --list` 逐项列出，两者都不启动服务或浏览器。CI 在安装依赖前使用 `--dry-run --github-output`，只计算范围和四项任务开关。实际执行会打印各阶段的起止时间、耗时和退出码。
+- 本机同时选中源码与服务端时，[执行器](../../.dev/scripts/test.mjs)并行运行这两项，逐行标明来源。两项都通过才进入后续阶段。单项失败等另一项报告完再退出，Ctrl+C 则停止本次启动的两棵进程树。服务端仍设置 `AYE_TEST_MYSQL=0`。资源紧张或需要复测原顺序时可用 `npm run verify -- --serial` 或 `npm run test:changed -- --serial`。仅前端、仅服务端、范围预览和 CI 调度保持原样。改动调度时先跑[隔离用例](../../.dev/tests/verify.test.mjs)，再用两端真实检查复测。
 - 本机源码检查为应用和用例[分别保存 TypeScript 增量信息](../../.dev/scripts/typecheck.mjs)，目录为 `node_modules/.cache/aye/`。编译器版本、Node 版本、配置或根锁文件变化时重新建立对应缓存。CI、`npm run typecheck` 及正式前端构建保留完整应用类型检查。组件包、浏览器测试与正式应用仍各自构建。
 - 本机[源码格式检查](../../.dev/scripts/format.mjs)和重排共用已通过的文件摘要。每次重新枚举文件，按路径、内容、配置和工具版本核对，写入后重新检查到稳定才记录。CI 和提交钩子不读写这份缓存。需要独立复核时运行 `node .dev/scripts/format.mjs --check --no-cache`。
 - 部分暂存时，提交钩子的两项格式检查只核对 Git 索引中的文件和格式配置。使用独立临时目录，检查结束即清理，不改动暂存区或工作区。修正后仍需重新暂存要提交的内容。
@@ -170,7 +171,7 @@ Windows 隔离 Release 程序内嵌测试前端，开启桌宠和动效。连续
 
 以下事项已经评估，暂不需要处理或尚未进行，不阻塞日常开发。重新开始时先测量再改动，结论写回本文后删除对应条目。
 
-- 服务端检查与前端检查并行执行；核对 Rust 编译缓存失效的原因。
+- 复测浏览器与原生用例的耗时波动。若未改 Rust 却反复编译，保留 Cargo 详细日志定位失效输入。
 - 用远端 CI 的实际运行结果对照本机的选测预览。
 
 ## 同页切换避免闪动
@@ -198,6 +199,7 @@ npm run check:ocr
 npm run desktop:build -- -- --locked
 ```
 
+- 排查原生回归耗时时，先看 `Blocking waiting for file lock` 和 `Compiling`，再分开记录 Cargo 的 `Finished` 与测试结果的 `finished in`。前者可能包含等锁时间。避免多个构建争用同一目标目录，预热复测保留同一套构建产物。
 - [Tauri 配置](../../app/src-tauri/tauri.conf.json)在打包前再次校验 OCR 文件。默认生成 `app/src-tauri/target/release/aye.exe` 和同目录 `bundle/nsis/` 安装器。文件被占用时请使用者关闭对应实例，或设置独立 `CARGO_TARGET_DIR`，不强制结束现有应用。
 - `npm run verify` 通过后紧接着打包时，设置 `AYE_REUSE_FRONTEND=1` 再运行 `npm run desktop:build`。只有源码、资源、配置、环境变量、锁文件、工具链和现有 `app/dist/` 全部一致时才复用。逐文件核对产物路径和内容，缺失、损坏、多出文件或读取失败时重新构建，见[前端构建脚本](../../.dev/scripts/frontend-build.mjs)。平时打包始终重新检查类型并构建，该记录不写入 `app/dist/`。
 - 验证启动窗口按工作区缩放和居中、1000 × 640 下限、标题栏拖动、双击、缩放、最小化、最大化、关闭与透明边缘；维护公告应在系统浏览器打开。账号联调用隔离配置，账本、备份、识别与跨页监听见[助手验收](../modules/fantasy.md#验收重点)。

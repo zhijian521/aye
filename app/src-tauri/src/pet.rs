@@ -328,18 +328,53 @@ struct Shortcuts {
     last_input: Option<u32>,
     foreground: Option<(usize, u32)>,
     probe: Option<Arc<Probe>>,
-    editor_ready: bool,
+    editor: EditorState,
     last_cursor: Option<(i32, i32)>,
     labels: Option<MenuLabels>,
     reminder: Option<reminder::Notice>,
     layout: Option<Layout>,
 }
 
+#[derive(Default)]
+struct EditorState {
+    ready: bool,
+    pending: bool,
+}
+
+impl EditorState {
+    // A click can end while the pointer is still moving. Do not wait for the
+    // first typed character to establish the new editor in that case.
+    fn needs_check(&mut self, changed: bool, steady: bool, action: Activity) -> bool {
+        let mouse_down = matches!(action, Activity::Left | Activity::Right | Activity::Both);
+        let tab = action == Activity::Control("Tab");
+        if changed || mouse_down || tab {
+            self.ready = false;
+            self.pending = true;
+            return !mouse_down;
+        }
+        if !steady {
+            self.pending = true;
+            return false;
+        }
+        let pending = std::mem::take(&mut self.pending);
+        pending || matches!(action, Activity::Input | Activity::Control(_))
+    }
+
+    fn checked(&mut self, focus: Focus, action: Activity) -> bool {
+        let ready = std::mem::replace(&mut self.ready, focus != Focus::Unknown);
+        // One idle retry if the foreground app was still updating its UI.
+        if focus == Focus::Unknown && action == Activity::Input {
+            self.pending = true;
+        }
+        ready
+    }
+}
+
 impl Shortcuts {
     fn reset_input(&mut self) {
         self.last_input = None;
         self.foreground = None;
-        self.editor_ready = false;
+        self.editor = EditorState::default();
         self.last_cursor = None;
     }
 
@@ -781,15 +816,14 @@ pub async fn pet_gaze(
         let mut check = None;
         if let Some((_, pid)) = target {
             action = external_control(!changed, event);
-            if changed || (event == Activity::Input && steady) {
+            if pet.probe.is_some() && pet.editor.needs_check(changed, steady, action) {
                 check = pet.probe.clone().map(|probe| (probe, pid));
             }
+        } else {
+            pet.editor = EditorState::default();
         }
-        if changed || matches!(event, Activity::Left | Activity::Right | Activity::Both) {
-            pet.editor_ready = false;
-            if changed && matches!(action, Activity::Input | Activity::Rest) {
-                action = Activity::Clear;
-            }
+        if changed && matches!(action, Activity::Input | Activity::Rest) {
+            action = Activity::Clear;
         }
         (
             pet.layout.unwrap_or(Layout::CAT),
@@ -810,9 +844,12 @@ pub async fn pet_gaze(
             && pet.foreground == target
             && external_window() == target
         {
-            let ready = std::mem::replace(&mut pet.editor_ready, focus != Focus::Unknown);
-            activity = character_feedback(focus, activity, ready);
-            if ready && focus != Focus::Same && activity == Activity::Input {
+            let ready = pet.editor.checked(focus, activity);
+            if activity != Activity::Rest || !ready || focus != Focus::Same {
+                activity = character_feedback(focus, activity, ready);
+            }
+            if ready && focus != Focus::Same && matches!(activity, Activity::Input | Activity::Rest)
+            {
                 activity = Activity::Clear;
             }
         } else {
@@ -844,18 +881,64 @@ mod tests {
         let mut pet = Shortcuts {
             last_input: Some(42),
             foreground: Some((1, 7)),
-            editor_ready: true,
+            editor: EditorState {
+                ready: true,
+                pending: true,
+            },
             last_cursor: Some((0, 0)),
             ..Default::default()
         };
         pet.reset_input();
         assert_eq!(pet.foreground, None);
         assert_eq!(pet.last_cursor, None);
-        assert!(!pet.editor_ready);
+        assert!(!pet.editor.ready);
+        assert!(!pet.editor.pending);
         assert_eq!(
             activity(&mut pet.last_input, Some(43), false, false),
             Activity::Rest
         );
+    }
+
+    #[test]
+    fn editor_is_primed_when_a_click_ends_in_motion_or_tab_changes_focus() {
+        use Activity::*;
+        for start in [Left, Right, Both, Control("Tab")] {
+            let mut editor = EditorState {
+                ready: true,
+                pending: false,
+            };
+            assert_eq!(
+                editor.needs_check(false, true, start),
+                start == Control("Tab")
+            );
+            assert!(!editor.ready);
+            assert!(!editor.needs_check(false, false, Input));
+            assert!(editor.needs_check(false, true, Rest));
+            assert!(!editor.checked(Focus::New, Rest));
+            assert!(!editor.needs_check(false, true, Rest));
+            assert!(editor.needs_check(false, true, Input));
+            assert!(editor.checked(Focus::Same, Input));
+        }
+    }
+
+    #[test]
+    fn focus_failure_invalidates_the_editor_and_rechecks_only_once_while_idle() {
+        use Activity::*;
+        let mut editor = EditorState::default();
+        assert!(editor.needs_check(true, false, Input));
+        assert!(!editor.checked(Focus::New, Clear));
+        assert!(editor.needs_check(false, true, Rest));
+        assert!(editor.checked(Focus::Same, Rest));
+        assert!(editor.needs_check(false, true, Input));
+        assert!(editor.checked(Focus::Unknown, Input));
+        assert!(!editor.ready);
+        assert!(editor.needs_check(false, true, Rest));
+        assert!(!editor.checked(Focus::Unknown, Rest));
+        assert!(!editor.needs_check(false, true, Rest));
+        assert!(editor.needs_check(false, true, Input));
+        assert!(!editor.checked(Focus::New, Input));
+        assert!(editor.needs_check(true, true, Input));
+        assert!(!editor.ready);
     }
 
     #[test]

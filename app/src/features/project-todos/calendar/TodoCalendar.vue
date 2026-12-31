@@ -25,7 +25,6 @@ import CalendarTaskList from './CalendarTaskList.vue'
 import { calendarLabels } from './calendar-labels'
 import {
     calendarEntries,
-    dateFromKey,
     dayLabel,
     daysInView,
     offsetDay,
@@ -140,15 +139,23 @@ watch([entries, () => props.busy || !props.ready], () => {
 })
 const expandedEntries = computed(() => entries.value.get(expandedDate.value) ?? [])
 const periodKey = computed(() => `${view.value}:${dateKeys.value[0]}:${dateKeys.value.at(-1)}`)
-const monthFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { year: 'numeric', month: 'long' }))
+const monthFormat = computed(
+    () => new Intl.DateTimeFormat(activeLocale.value, { year: 'numeric', month: 'long', timeZone: 'UTC' }),
+)
 const weekFormat = computed(
-    () => new Intl.DateTimeFormat(activeLocale.value, { year: 'numeric', month: 'short', day: 'numeric' }),
+    () =>
+        new Intl.DateTimeFormat(activeLocale.value, {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            timeZone: 'UTC',
+        }),
 )
 const periodLabel = computed(() => {
     if (activeLocale.value !== 'zh-CN')
         return view.value === 'month'
-            ? monthFormat.value.format(dateFromKey(selected.value))
-            : weekFormat.value.formatRange(dateFromKey(dateKeys.value[0]), dateFromKey(dateKeys.value[6]))
+            ? monthFormat.value.format(Date.parse(selected.value))
+            : weekFormat.value.formatRange(Date.parse(dateKeys.value[0]), Date.parse(dateKeys.value[6]))
     const [year, month] = selected.value.split('-').map(Number)
     if (view.value === 'month') return `${year}年${month}月`
     const [firstYear, firstMonth, firstDay] = dateKeys.value[0].split('-').map(Number)

@@ -85,9 +85,9 @@ export const moduleCatalog = [
   }),
   calendar('calendar', '个人日历', [''], '日期计算联测清单规划和首页。', { files: ['calendar'], consumers: ['todos', 'home-tasks'] }),
   calendar('calendar.view', '月视图与日清单', ['TodoCalendar.vue', 'CalendarTaskList.vue'], '检查拖动、键盘改期与窄窗。', { tags: ['calendar.view'], checks: ['web:calendar'] }),
-  calendar('calendar.dates', '日期规划与节假日', ['calendar-model.ts', 'calendar-labels.ts', '/app/src/features/project-todos/task-planning.ts'], '先跑 test:dates，规划变化覆盖所有日期消费者。', {
-    consumers: ['todos', 'todo-agenda', 'home-tasks', 'habits'],
-    checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits', 'web:todo-agenda', 'logic:calendar.dates'],
+  calendar('calendar.dates', '日期规划与节假日', ['calendar-model.ts', 'calendar-labels.ts', '/app/src/features/project-todos/task-planning.ts', '/app/src/shared/calendar-date.ts'], '先跑 test:dates。共享日期变更联测计划、打卡同步、提醒和助手。', {
+    consumers: ['todos', 'todo-agenda', 'home-tasks', 'habits', 'habits.sync', 'reminders', 'agent.assistant'],
+    checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits', 'web:todo-agenda'],
   }),
   habits('habits', '习惯计划与打卡', [''], '工作台独立入口，检查自动建笔记、全文阅读、活动与感想、周统计、计划日历、提醒、离线打卡与增量迁入。', {
     files: ['habits'], consumers: ['notes', 'calendar', 'reminders', 'server.api', 'agent.assistant'],

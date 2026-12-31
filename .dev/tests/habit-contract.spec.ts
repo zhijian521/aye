@@ -23,6 +23,7 @@ const contract = JSON.parse(
     readFileSync(new URL('../../server/tests/fixtures/habit-delta.json', import.meta.url), 'utf8'),
 ) as {
     base: HabitDeltaBoard
+    recordDates: { valid: string[]; invalid: string[] }
     desired: Habit[]
     query: HabitChangeQuery
     batch: { revision: number; changes: HabitCloudChange[] }
@@ -77,6 +78,31 @@ function holdReply() {
 }
 
 const habitLogic = { tag: ['@logic', '@habits.sync'] }
+
+test('habit sync rejects a whole page on an impossible record date', habitLogic, async () => {
+    const { recordDates, batch, page, base } = contract
+    const load = (date: string) =>
+        loadHabitDelta(
+            {
+                read: async () => ({
+                    ...page,
+                    changes: batch.changes.map((change) =>
+                        change.type === 'record' && change.value
+                            ? { ...change, value: { ...change.value, date } }
+                            : change,
+                    ),
+                }),
+                write: async () => {
+                    throw new Error('unexpected write')
+                },
+            },
+            base,
+            () => true,
+        )
+    for (const date of recordDates.valid) await expect(load(date), date).resolves.toBeDefined()
+    for (const date of recordDates.invalid) await expect(load(date), date).rejects.toThrow()
+})
+
 const record = { type: 'record' as const, id: contract.base.habits[0].id, amount: 5, date: '2026-12-03' }
 const unchanged = {
     status: 'ready' as const,

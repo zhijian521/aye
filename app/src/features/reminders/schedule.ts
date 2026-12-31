@@ -1,22 +1,24 @@
 import type { ReminderRule } from '../../contracts/reminders'
 import type { ReminderSource } from '../../shared/reminders'
+import { localDate, localTimestamp, offsetDay as shift, validDay } from '../../shared/calendar-date'
 
+export { shift, validDay }
 export const minute = 60_000
 export const grace = 5 * minute
 export const pad = (n: number) => String(n).padStart(2, '0')
-export const dateOf = (at: number) => {
-    const d = new Date(at)
-    return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
+const beijingTime = (at: number) => new Date(at + 8 * 60 * minute).toISOString()
+export function dateOf(at: number, zone: ReminderRule['zone'] = 'local') {
+    return zone === 'beijing' ? beijingTime(at).slice(0, 10) : localDate(new Date(at))
 }
-export const clock = (at: number) => pad(new Date(at).getHours()) + ':' + pad(new Date(at).getMinutes())
+export function clock(at: number, zone: ReminderRule['zone'] = 'local') {
+    if (zone === 'beijing') return beijingTime(at).slice(11, 16)
+    const date = new Date(at)
+    return pad(date.getHours()) + ':' + pad(date.getMinutes())
+}
+export function reminderTime(day: string, time: string, zone: ReminderRule['zone']) {
+    return zone === 'beijing' ? Date.parse(day + 'T' + time + '+08:00') : localTimestamp(day, time)
+}
 export const validTime = (time: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
-export function validDay(day: string) {
-    const at = Date.parse(day + 'T00:00:00Z')
-    return /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === day
-}
-export function shift(day: string, days: number) {
-    return new Date(Date.parse(day + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10)
-}
 
 export function validRule(r: ReminderRule) {
     return (
@@ -77,7 +79,7 @@ export function occurrence(r: ReminderRule, after: number, source?: ReminderSour
     if (!r.enabled || (r.kind !== 'alarm' && (!source || source.inactive))) return
     const beijing = r.zone === 'beijing'
     const first = Math.max(after + r.lead * minute, r.start)
-    const moment = (day: string) => Date.parse(day + 'T' + r.time + ':00' + (beijing ? '+08:00' : ''))
+    const moment = (day: string) => reminderTime(day, r.time, r.zone)
     if (r.repeat === 'once') {
         const date = reminderDate(r, source) ?? r.date
         if (!date) return
@@ -91,14 +93,17 @@ export function occurrence(r: ReminderRule, after: number, source?: ReminderSour
         const at = Math.floor(first / minute) * minute + delta * minute
         return (at < first ? at + 60 * minute : at) - r.lead * minute
     }
-    const today = beijing ? new Date(first + 8 * 3600000).toISOString().slice(0, 10) : dateOf(first)
+    const today = dateOf(first, r.zone)
     const start = source?.plan && source.plan.start > today ? source.plan.start : today
-    for (let i = 0; i <= 7; i++) {
+    // 仅在当地跳过排期日时额外查一周，避免周五的提醒落到周六。
+    let limit = 7
+    for (let i = 0; i <= limit; i++) {
         const day = shift(start, i)
         if (source?.plan && !source.plan.includes(day)) continue
-        if (r.repeat === 'weekly' && !r.weekdays.includes(new Date(day + 'T00:00:00Z').getUTCDay())) continue
+        if (r.repeat === 'weekly' && !r.weekdays.includes(new Date(day).getUTCDay())) continue
         const at = moment(day)
         if (at >= first) return at - r.lead * minute
+        if (Number.isNaN(at)) limit = 14
     }
 }
 

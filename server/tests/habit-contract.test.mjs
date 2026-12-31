@@ -4,9 +4,20 @@ import test from 'node:test'
 
 import { changeBatch, changeQuery } from '../dist/modules/habits/schema.js'
 
-const { base, desired, query, batch } = JSON.parse(
+const { base, desired, query, batch, recordDates } = JSON.parse(
     readFileSync(new URL('./fixtures/habit-delta.json', import.meta.url), 'utf8'),
 )
+
+test('habit record dates agree with the client on leap days and month boundaries', () => {
+    const entry = batch.changes.find((change) => change.type === 'record' && change.value)
+    const accepts = (date) =>
+        changeBatch.safeParse({
+            revision: batch.revision,
+            changes: [{ ...entry, value: { ...entry.value, date } }],
+        }).success
+    for (const date of recordDates.valid) assert.equal(accepts(date), true, date)
+    for (const date of recordDates.invalid) assert.equal(accepts(date), false, date)
+})
 
 test('habit validation accepts the shared delta and rejects snapshot writes', () => {
     assert.deepEqual(changeQuery.parse({ since: String(query.since) }), query)

@@ -467,9 +467,14 @@ test('expands shared task and note data to the consumers and both sides of the A
     assert.equal(contract.server, true)
     assert.equal(contract.windows, false)
 
+    const dates = selectChecks(['app/src/shared/calendar-date.ts'])
+    assert.deepEqual(dates.logic, ['calendar.dates', 'habits.sync', 'reminders', 'todos'])
+    assert.ok(dates.server && dates.windows)
+    for (const consumer of ['agent.assistant', 'calendar', 'habits', 'home-tasks', 'reminders', 'todos', 'todo-agenda'])
+        assert.ok(dates.web.includes(consumer), consumer)
     for (const path of ['.dev/tests/task-dates.spec.ts', '.dev/playwright/playwright.dates.config.ts']) {
         const dateTests = selectChecks([path])
-        assert.deepEqual(dateTests.web, ['calendar', 'home-tasks', 'todo-agenda', 'todos'], path)
+        assert.deepEqual(dateTests.web, ['calendar', 'habits', 'home-tasks', 'reminders', 'todo-agenda', 'todos'], path)
         assert.equal(dateTests.source, true, path)
         assert.equal(dateTests.server || dateTests.windows, false, path)
     }
@@ -1509,7 +1514,7 @@ test('logic tests run without a browser and stay registered with their modules',
     }
     assert.equal(rows.length, 4)
     assert.ok(rows.every((row) => row.file === 'goals.spec.ts' && row.tags.includes('logic')))
-    assert.equal(catalog.filter((row) => new RegExp(logicGrep(['calendar.dates'])).test(row.title)).length, 6)
+    assert.equal(catalog.filter((row) => new RegExp(logicGrep(['calendar.dates'])).test(row.title)).length, 9)
     assert.equal(
         catalog.some(
             (row) => row.file === 'agent.spec.ts' && new RegExp(logicGrep(['agent.composer'])).test(row.title),

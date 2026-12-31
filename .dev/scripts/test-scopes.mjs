@@ -6,6 +6,17 @@ const fullChecks = ['web:full', 'server', 'windows']
 const reminderChecks = getModule('reminders').checks
 const rules = [
     [
+        /^app\/src\/shared\/calendar-date\.ts$/,
+        [
+            ...new Set([...getModule('calendar.dates').checks, ...reminderChecks]),
+            'logic:habits.sync',
+            'logic:todos',
+            'web:agent.assistant',
+            'server',
+            'windows',
+        ],
+    ],
+    [
         /^app\/src\/features\/workbench\/workbench-sync\.ts$/,
         [
             ...getModule('home.shortcuts.sync').checks,
@@ -321,7 +332,7 @@ const rules = [
     ],
     [
         /^app\/src\/contracts\/habits\.ts$|^server\/tests\/(?:fixtures\/habit-delta\.json|habit-contract\.test\.mjs)$/,
-        ['web:habits', 'server'],
+        ['web:habits', 'logic:habits.sync', 'server'],
     ],
     [/^app\/src\/contracts\/notes\.ts$/, ['web:notes', 'web:home-notes', 'server', 'logic:notes.tree']],
     [/^app\/src\/contracts\/bookmarks\.ts$/, ['web:bookmarks', 'server']],
@@ -377,13 +388,21 @@ const rules = [
     [/^server\//, ['server']],
     [
         /^(?:\.dev\/tests\/task-dates\.spec\.ts|\.dev\/playwright\/playwright\.dates\.config\.ts)$/,
-        ['web:calendar', 'web:todos', 'web:home-tasks', 'web:todo-agenda', 'logic:calendar.dates'],
+        [
+            'web:calendar',
+            'web:todos',
+            'web:home-tasks',
+            'web:todo-agenda',
+            'web:habits',
+            'web:reminders',
+            'logic:calendar.dates',
+        ],
     ],
     [
         /^(?:\.dev\/playwright\/playwright\.notes\.config\.ts|\.dev\/tests\/note-catalog\.spec\.ts)$/,
         ['web:notes', 'logic:notes.tree'],
     ],
-    [/^\.dev\/tests\/habit-contract\.spec\.ts$/, ['web:habits']],
+    [/^\.dev\/tests\/habit-contract\.spec\.ts$/, ['web:habits', 'logic:habits.sync']],
     [/^\.dev\/tests\/account\.spec\.ts$/, ['web:account', 'web:admin', 'web:settings']],
     [/^\.dev\/tests\/localization\.spec\.ts$/, ['web:full']],
     [/^\.dev\/tests\/fixtures\/home\.ts$/, ['web:home', 'web:account.service', 'web:home-notes', 'web:bookmarks']],

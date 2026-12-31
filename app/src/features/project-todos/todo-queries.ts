@@ -1,5 +1,6 @@
 import type { ProjectBoard, ProjectTask, TodoProject } from '../../contracts/project-todos'
 import type { Workspace } from '../../shared/workspace'
+import { validDate } from '../../shared/calendar-date'
 import { localDate, projectDisplayName, todayTaskSection } from './task-planning'
 
 const sectionOrder = { overdue: 0, scheduled: 1, completed: 2 } as const
@@ -24,11 +25,7 @@ export function todayTaskRows(projects: readonly TodoProject[], today: string) {
         )
 }
 
-export function validDate(value: string) {
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false
-    const day = Date.parse(value)
-    return Number.isFinite(day) && new Date(day).toISOString().slice(0, 10) === value
-}
+export { validDate }
 
 function taskSummary({ id, title, dueDate, completed }: ProjectTask) {
     return { id, title, dueDate, completed }
@@ -81,8 +78,8 @@ export function createTodoQueries(workspace: Workspace, authorized: () => boolea
             }),
         tasks({ from, to, projectId, query, status }: Record<string, unknown>) {
             if (
-                (from !== null && (typeof from !== 'string' || !validDate(from))) ||
-                (to !== null && (typeof to !== 'string' || !validDate(to))) ||
+                (from !== null && !validDate(from)) ||
+                (to !== null && !validDate(to)) ||
                 (from && to && from > to) ||
                 (projectId !== null && typeof projectId !== 'string') ||
                 (query !== null && typeof query !== 'string') ||

@@ -1,4 +1,5 @@
 import { t } from '../../../localization'
+import { validDay } from '../../../shared/calendar-date'
 import type { Habit, HabitCloudChange, HabitDeltaApi, HabitGoal } from '../../../contracts/habits'
 import { samePlan, validActivity, validPlan, validReflection } from './habit-plan'
 import { sameHabits } from './habit-merge'
@@ -57,8 +58,7 @@ function validChange(change: HabitCloudChange) {
     return (
         v === null ||
         (!!v &&
-            typeof v.date === 'string' &&
-            /^\d{4}-\d{2}-\d{2}$/.test(v.date) &&
+            validDay(v.date) &&
             Number.isInteger(v.amount) &&
             v.amount >= 1 &&
             v.amount <= 1440 &&

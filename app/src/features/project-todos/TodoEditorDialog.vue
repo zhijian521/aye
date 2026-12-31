@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { reminderKey } from '../../shared/reminders'
+import { localTimestamp } from '../../shared/calendar-date'
 import ReminderField from '../../shared/ReminderField.vue'
 import { activeLocale, formatDateKey, t } from '../../localization'
 import { CloseIcon, ExternalLinkIcon } from '../../ui/icons'
@@ -368,7 +369,7 @@ function revealInvalidField(event: Event) {
 }
 
 function validReminder(day: string, time?: string) {
-    if (!time || (day && Date.parse(day + 'T' + time) > Date.now())) return true
+    if (!time || (day && localTimestamp(day, time) > Date.now())) return true
     showMore.value = true
     editorError.value = t(day ? 'reminders.invalidDate' : 'reminders.pickDate')
     return false

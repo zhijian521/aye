@@ -1,5 +1,6 @@
 import type { ReminderRule } from '../../contracts/reminders'
 import type { WorkItem } from '../../contracts/workbench-tools'
+import { daysBetween, localTimestamp } from '../../shared/calendar-date'
 import { t, activeLocale } from '../../localization'
 import type { Reminders } from './reminders'
 import { clock, dateOf, occurrence, reminderDate, shift, validDay, validRule, validTime } from './schedule'
@@ -39,13 +40,7 @@ type CalendarTask = {
 }
 
 export function calendarRows(store: Reminders, tasks: CalendarTask[], from: string, to: string) {
-    if (
-        !store.storage.ready.value ||
-        !validDay(from) ||
-        !validDay(to) ||
-        from > to ||
-        Date.parse(to) - Date.parse(from) > 30 * 86400000
-    )
+    if (!store.storage.ready.value || !validDay(from) || !validDay(to) || from > to || daysBetween(from, to) > 30)
         throw new Error()
     const rows = tasks.map((task) => {
         const time = !task.completed && store.commands.time('task', task.id)
@@ -183,7 +178,7 @@ export async function prepareTaskReminder(
     )
         throw new Error()
     const day = date ?? task.dueDate
-    if (!day || !(Date.parse(day + 'T' + time) > Date.now())) throw new Error()
+    if (!day || !(localTimestamp(day, time) > Date.now())) throw new Error()
     const current = () => store.storage.data.value.rules.find((r) => r.kind === 'task' && r.target === task.id)
     const prior = current()
     const item: WorkItem = {
@@ -203,7 +198,7 @@ export async function prepareTaskReminder(
         projects: [{ value: task.projectId, label: task.projectTitle }],
         async save(row: WorkItem) {
             const fresh = await lookup()
-            const check = () => valid() && sameRule(current(), prior) && Date.parse(day + 'T' + time) > Date.now()
+            const check = () => valid() && sameRule(current(), prior) && localTimestamp(day, time) > Date.now()
             if (
                 !fresh ||
                 fresh.title !== task.title ||

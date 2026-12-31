@@ -4,11 +4,11 @@ import type { Space } from '../../shared/workspace'
 import type { ProjectTodosSync } from './project-todos-sync'
 import { withCompletionDate } from './local-project-todos'
 import { inboxProjectId, projectDisplayName, editTaskCommand } from './task-planning'
-import { validDate } from './todo-queries'
+import { validDate } from '../../shared/calendar-date'
 
 function checkDate(value: unknown) {
     if (value === null) return ''
-    if (typeof value !== 'string' || !validDate(value)) throw new Error()
+    if (!validDate(value)) throw new Error()
     return value
 }
 

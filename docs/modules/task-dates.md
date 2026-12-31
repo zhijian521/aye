@@ -8,13 +8,19 @@
 
 已完成待办按 `completedOn` 进入[已完成归档](todos.md#已完成归档)。归档任务退出日历和首页，恢复时保留原完成日期。
 
+## 日期与时区
+
+- [日期工具](../../app/src/shared/calendar-date.ts)先按设备时区取出今天。已有的日期键只代表公历日，按整日偏移、比较和计算星期。固定用 UTC 做中间运算和格式化，避免夏令时和时区跳日让网格少一天。按月移动时保留日号，超过目标月末时取最后一天。
+- 待办和习惯计划起始日接受 `0001` 至 `9999` 年的有效日期。习惯统计从周一开始，计划周数从计划首日开始。打卡和闹钟沿用各自的接口范围，设备当地时间与北京时间按[提醒规则](reminders.md)转换为实际响铃时刻。
+- 自动归档在[本机](../../app/src-tauri/src/workspace/archive.rs)和[服务端](../../server/src/modules/project-todos/routes.ts)均按 UTC 日期算截止日，月末包含当月到期的全部任务。[每日检查](../../app/src/features/project-todos/desktop-board.ts)按空间和 UTC 日期去重。保留两端各自的日期和权限校验。
+
 | 改动内容 | 代码入口 | 当前规则 |
 | --- | --- | --- |
 | 日历落点与跨月计算 | [calendar-model.ts](../../app/src/features/project-todos/calendar/calendar-model.ts) | 每项待办仅在待办日期出现一次。无日期待办和已归档项目不进入日历，`completedOn` 不改变日历落点。 |
 | 日历新增与改期 | [TodoCalendar.vue](../../app/src/features/project-todos/calendar/TodoCalendar.vue)、[task-planning.ts](../../app/src/features/project-todos/task-planning.ts) | 日历新增默认使用选中日期，其余入口默认今天。拖拽、键盘、安排今天和移到明天共用改期命令。只有清单或链接变化时命令才携带 `plan`，内容全部清空时显式传 `null`。 |
 | 今日待办 | [task-planning.ts](../../app/src/features/project-todos/task-planning.ts)、[TaskAgenda.vue](../../app/src/features/project-todos/TaskAgenda.vue)、[use-today-tasks.ts](../../app/src/features/project-todos/use-today-tasks.ts) | [统一待办](todos.md#日程回归)按本机日期分组，未来日期不设上限。首页显示逾期和今天的未完成任务，以及今天完成的任务。 |
 
-在仓库根目录运行 `npm run test:dates`，可快速验证日期网格、任务落点、改期命令、今日归类和节假日数据。用例在 [task-dates.spec.ts](../../.dev/tests/task-dates.spec.ts)，无需启动 Vite、本地服务或安装 Chromium。
+在仓库根目录运行 `npm run test:dates`，可快速验证跨时区日期网格、任务落点、改期命令、今日归类、习惯周期、提醒和节假日数据。用例在 [task-dates.spec.ts](../../.dev/tests/task-dates.spec.ts)，无需启动 Vite、本地服务或安装 Chromium。
 
 - 改日历布局、拖拽或键盘交互时，运行 `npm run test:module -- calendar`，覆盖日期规则和[页面回归](../../.dev/tests/calendar.spec.ts)。
 - 改共用日期规则时，先跑 `npm run test:dates`，再运行 `npm run test:changed`。对 `task-planning.ts` 的改动会补跑日历、[待办契约](../../.dev/tests/project-todo-contract.spec.ts)、[待办日程](todos.md#日程回归)、[首页今日待办](../../.dev/tests/workbench-home.spec.ts)和[习惯周期](../../.dev/tests/habits.spec.ts)的用例。

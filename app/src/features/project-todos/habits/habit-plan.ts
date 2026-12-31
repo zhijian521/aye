@@ -1,4 +1,5 @@
 import type { HabitPlan } from '../../../contracts/habits'
+import { daysBetween, validDate } from '../../../shared/calendar-date'
 
 export const weekOrder = [1, 2, 3, 4, 5, 6, 0]
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
@@ -18,11 +19,7 @@ export function validActivities(list: string[]) {
 export function validPlan(p: HabitPlan) {
     return (
         !!p &&
-        typeof p.start === 'string' &&
-        /^\d{4}-\d{2}-\d{2}$/.test(p.start) &&
-        !p.start.startsWith('0000') &&
-        Number.isFinite(Date.parse(p.start)) &&
-        new Date(p.start).toISOString().slice(0, 10) === p.start &&
+        validDate(p.start) &&
         Number.isInteger(p.weeks) &&
         p.weeks >= 0 &&
         p.weeks <= 520 &&
@@ -61,7 +58,7 @@ export function samePlan(a?: HabitPlan, b?: HabitPlan) {
 }
 
 export function planWeek(p: HabitPlan, day: string) {
-    return Math.floor((Date.parse(day) - Date.parse(p.start)) / 604800000) + 1
+    return Math.floor(daysBetween(p.start, day) / 7) + 1
 }
 export function planned(p: HabitPlan, day: string) {
     return (

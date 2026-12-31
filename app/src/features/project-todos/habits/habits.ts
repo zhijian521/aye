@@ -1,7 +1,7 @@
 import { t } from '../../../localization'
 import type { Habit, HabitPeriod, HabitUnit } from '../../../contracts/habits'
 export type { Habit, HabitGoal, HabitPeriod, HabitRecord, HabitUnit } from '../../../contracts/habits'
-import { localDate, localDateAfter } from '../task-planning'
+import { daysBetween, localDate, offsetDay, offsetMonth, weekdayIndex } from '../../../shared/calendar-date'
 
 export const habitPeriods = ['day', 'week', 'month'] as const
 export const habitUnits = ['times', 'minutes'] as const
@@ -10,14 +10,13 @@ export const habitUnitLabel = (unit: HabitUnit) => t(`habits.unit.${unit}`)
 export const habitAmount = (unit: HabitUnit, count: number) => t(`habits.amount.${unit}`, { count }, count)
 
 export function cycleFor(period: HabitPeriod, now: Date) {
-    const start = new Date(now)
-    start.setHours(12, 0, 0, 0)
-    if (period === 'week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
-    if (period === 'month') start.setDate(1)
-    const end = new Date(start)
-    if (period === 'month') end.setMonth(end.getMonth() + 1)
-    else end.setDate(end.getDate() + (period === 'week' ? 7 : 1))
-    return { start: localDate(start), end: localDate(end) }
+    const today = localDate(now)
+    if (period === 'month') {
+        const start = today.slice(0, 7) + '-01'
+        return { start, end: offsetMonth(start, 1) }
+    }
+    const start = period === 'week' ? offsetDay(today, -weekdayIndex(today)) : today
+    return { start, end: offsetDay(start, period === 'week' ? 7 : 1) }
 }
 
 export function progressFor(habit: Habit, now: Date) {
@@ -32,16 +31,15 @@ export function progressFor(habit: Habit, now: Date) {
 // 先取本地日期，再按日历周分桶，避免夏令时切换时把周一算进上一周。
 export function weeklyTotals(records: Habit['records'], now: Date) {
     const today = localDate(now)
-    const first = -((now.getDay() + 6) % 7) - 49
+    const first = offsetDay(today, -weekdayIndex(today) - 49)
     const weeks = Array.from({ length: 8 }, (_, i) => ({
-        start: localDateAfter(first + i * 7, now),
-        end: localDateAfter(first + i * 7 + 6, now),
+        start: offsetDay(first, i * 7),
+        end: offsetDay(first, i * 7 + 6),
         amount: 0,
     }))
-    const start = Date.parse(weeks[0].start)
     for (const entry of records) {
-        if (entry.date < weeks[0].start || entry.date > today) continue
-        const week = weeks[Math.floor((Date.parse(entry.date) - start) / 604800000)]
+        if (entry.date < first || entry.date > today) continue
+        const week = weeks[Math.floor(daysBetween(first, entry.date) / 7)]
         if (week) week.amount += entry.amount
     }
     return weeks

@@ -1,6 +1,5 @@
 import type { Workspace } from '../../../shared/workspace'
-import { localDate } from '../task-planning'
-import { validDate } from '../todo-queries'
+import { daysBetween, localDate, validDate } from '../../../shared/calendar-date'
 import { cycleFor, progressFor, type Habit } from './habits'
 
 type Snapshot = { habits: Habit[]; deletedIds?: string[]; removedCheckIns?: string[] }
@@ -9,14 +8,7 @@ export async function habitStats(workspace: Workspace, valid: () => boolean, arg
     const space = workspace.current.value
     const { from, to, query } = args
     if (!space || !valid()) return { error: 'revoked' }
-    if (
-        typeof from !== 'string' ||
-        typeof to !== 'string' ||
-        !validDate(from) ||
-        !validDate(to) ||
-        from > to ||
-        Date.parse(to) - Date.parse(from) >= 366 * 86400000
-    )
+    if (!validDate(from) || !validDate(to) || from > to || daysBetween(from, to) >= 366)
         return { error: 'invalidRange' }
     if (query !== null && (typeof query !== 'string' || !query.trim() || query.length > 80))
         return { error: 'invalidQuery' }

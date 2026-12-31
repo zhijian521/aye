@@ -13,7 +13,7 @@ import {
     TextareaField,
     TextField,
 } from '../../ui'
-import { clock, dateOf, minute, occurrence, shift, validTime } from './schedule'
+import { clock, dateOf, minute, occurrence, reminderTime, shift, validTime } from './schedule'
 import type { ReminderRule, Repeat } from '../../contracts/reminders'
 import type { Reminders } from './reminders'
 
@@ -31,7 +31,7 @@ const personal = !linked && !item?.game
 const showMore = ref(!linked && !!original?.lead)
 const lead = ref(String(original?.lead ?? 0))
 const zone = original?.zone ?? 'local'
-const today = zone === 'local' ? dateOf(Date.now()) : new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
+const today = dateOf(Date.now(), zone)
 const day = ref(request.date || original?.date || today)
 const time = ref(original?.time ?? '07:30')
 const hourlyMinute = ref(time.value.slice(-2))
@@ -69,7 +69,7 @@ function changeRepeat(value: string) {
         if (lead.value === '60') lead.value = '0'
     }
     if (next === 'once' && day.value === today && validTime(time.value)) {
-        const at = Date.parse(today + 'T' + time.value + ':00' + (zone === 'beijing' ? '+08:00' : ''))
+        const at = reminderTime(today, time.value, zone)
         if (at <= Date.now()) day.value = shift(today, 1)
     }
     repeat.value = next
@@ -79,9 +79,8 @@ function setWeekday(day: number, enabled: boolean) {
 }
 function quick(minutes: number) {
     const at = Date.now() + minutes * minute
-    const beijing = new Date(at + 8 * 3600000).toISOString()
-    time.value = zone === 'local' ? clock(at) : beijing.slice(11, 16)
-    day.value = zone === 'local' ? dateOf(at) : beijing.slice(0, 10)
+    time.value = clock(at, zone)
+    day.value = dateOf(at, zone)
     lead.value = '0'
 }
 if (request.quick || request.date === today) quick(15)

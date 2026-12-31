@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ReminderTime from '../../shared/ReminderTime.vue'
 import { activeLocale, formatDateKey, t } from '../../localization'
+import { daysBetween } from '../../shared/calendar-date'
 import {
     CalendarIcon,
     CalendarPlusIcon,
@@ -54,7 +55,7 @@ const shortDate = computed(
 function dueLabel(date: string) {
     // 用日历日的 UTC 零点计算间隔，避免本地夏令时影响天数。
     if (date < today.value) {
-        const count = (Date.parse(today.value) - Date.parse(date)) / 86_400_000
+        const count = daysBetween(date, today.value)
         return t('todos.agendaOverdueDays', { count }, count)
     }
     if (date === today.value) return t('todos.today')

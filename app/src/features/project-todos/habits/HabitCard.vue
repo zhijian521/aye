@@ -6,7 +6,7 @@ import { CheckIcon, CalendarCheckIcon } from '../../../ui/icons'
 import { computed, nextTick, ref, watch } from 'vue'
 
 import { Button, Disclosure, ProgressIndicator, StatusBadge, TextareaField } from '../../../ui'
-import { localDate, localDateAfter } from '../task-planning'
+import { localDate, offsetDay, weekdayIndex } from '../../../shared/calendar-date'
 import { planned, reflectionLimit } from './habit-plan'
 import { habitAmount, habitPeriodLabel, progressFor } from './habits'
 import type { Habit } from './habits'
@@ -41,16 +41,18 @@ watch(
 )
 const achieved = computed(() => !props.habit.paused && progress.value >= props.habit.target)
 
+const weekdayFormat = computed(
+    () => new Intl.DateTimeFormat(activeLocale.value, { weekday: 'narrow', timeZone: 'UTC' }),
+)
 const week = computed(() => {
     const date = localDate(props.now)
-    const start = -((props.now.getDay() + 6) % 7)
+    const start = -weekdayIndex(date)
     const done = new Set(props.habit.records.map((r) => r.date))
     return Array.from({ length: 7 }, (_, index) => {
-        const key = localDateAfter(start + index, props.now)
-        const weekday = new Date(key + 'T12:00').toLocaleDateString(activeLocale.value, { weekday: 'narrow' })
+        const key = offsetDay(date, start + index)
         return {
             key,
-            weekday,
+            weekday: weekdayFormat.value.format(Date.parse(key)),
             today: key === date,
             done: done.has(key),
             scheduled: planned(props.habit.plan, key),

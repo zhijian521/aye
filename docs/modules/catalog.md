@@ -178,12 +178,12 @@
 ## calendar.dates · 日期规划与节假日
 
 - [docs/modules/task-dates.md#个人日历数据](task-dates.md#个人日历数据)
-- 入口 · [app/src/features/project-todos/calendar/calendar-model.ts](../../app/src/features/project-todos/calendar/calendar-model.ts) · [app/src/features/project-todos/calendar/calendar-labels.ts](../../app/src/features/project-todos/calendar/calendar-labels.ts) · [app/src/features/project-todos/task-planning.ts](../../app/src/features/project-todos/task-planning.ts)
+- 入口 · [app/src/features/project-todos/calendar/calendar-model.ts](../../app/src/features/project-todos/calendar/calendar-model.ts) · [app/src/features/project-todos/calendar/calendar-labels.ts](../../app/src/features/project-todos/calendar/calendar-labels.ts) · [app/src/features/project-todos/task-planning.ts](../../app/src/features/project-todos/task-planning.ts) · [app/src/shared/calendar-date.ts](../../app/src/shared/calendar-date.ts)
 - 快测 · `@calendar.dates`
 - 逻辑快测 · `npm run test:logic -- calendar.dates`（只运行 `@logic` 用例，不启动浏览器）
-- 指定模块验证 · `web:calendar`、`web:todos`、`web:home-tasks`、`web:habits`、`web:todo-agenda`、`logic:calendar.dates`、`logic:calendar.dates`
-- 关联模块 · todos、todo-agenda、home-tasks、habits
-- 先跑 test:dates，规划变化覆盖所有日期消费者。
+- 指定模块验证 · `web:calendar`、`web:todos`、`web:home-tasks`、`web:habits`、`web:todo-agenda`、`logic:calendar.dates`
+- 关联模块 · todos、todo-agenda、home-tasks、habits、habits.sync、reminders、agent.assistant
+- 先跑 test:dates。共享日期变更联测计划、打卡同步、提醒和助手。
 
 ## habits · 习惯计划与打卡
 

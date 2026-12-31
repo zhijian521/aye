@@ -1,5 +1,6 @@
 import { t } from '../../localization'
 import { onMounted, onUnmounted, shallowRef } from 'vue'
+import { localDate, offsetDay } from '../../shared/calendar-date'
 
 import type { ProjectTask, ProjectTodoCommand, TaskPlan, TodoProject } from '../../contracts/project-todos'
 
@@ -44,15 +45,10 @@ export function taskLink(value: string | null | undefined) {
         return value
 }
 
-export function localDate(now = new Date()) {
-    const pad = (value: number) => String(value).padStart(2, '0')
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-}
+export { localDate }
 
 export function localDateAfter(days: number, from = new Date()) {
-    const date = new Date(from)
-    date.setDate(date.getDate() + days)
-    return localDate(date)
+    return offsetDay(localDate(from), days)
 }
 
 export function taskPlan(checklist: TaskPlan['checklist'], link: TaskPlan['link']) {

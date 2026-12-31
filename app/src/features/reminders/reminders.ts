@@ -3,6 +3,7 @@ import { t } from '../../localization'
 import type { ReminderRule } from '../../contracts/reminders'
 import type { ActivityReminder, ReminderCommands, ReminderSource } from '../../shared/reminders'
 import { clock, dateOf, grace, minute, nextDelivery, occurrence, reminderDate, shift } from './schedule'
+import { localTimestamp } from '../../shared/calendar-date'
 import { sameRule, type ReminderStorage } from './storage'
 
 interface Options {
@@ -235,7 +236,7 @@ export function createReminders({ storage, sources, device, navigate, activity }
         }
         if (kind === 'task') {
             const day = date || index.value.get('task:' + target)?.date
-            if (!day || !(Date.parse(day + 'T' + time) > Date.now())) throw new Error(t('reminders.invalidDate'))
+            if (!day || !(localTimestamp(day, time) > Date.now())) throw new Error(t('reminders.invalidDate'))
         }
         await save(
             {

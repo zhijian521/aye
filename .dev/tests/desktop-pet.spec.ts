@@ -12,6 +12,10 @@ import {
 } from '../../app/src/contracts/pet'
 import { compactViewport, minimumViewport } from './fixtures/desktop-viewport'
 import { PetBehavior } from '../../app/src/features/settings/pet-behavior'
+import { createBreakClock } from '../../app/src/app/pet/reactions'
+import { usePetLinks } from '../../app/src/app/pet-links'
+import { effectScope, nextTick, ref } from 'vue'
+import type { WorkStatus } from '../../app/src/contracts/agent-projects'
 
 const ringSize = 300
 const canvas = { width: 488, height: 488 }
@@ -66,62 +70,51 @@ test('desktop pet restores the preference and rolls back failed changes', async 
     await expect.poll(() => calls).toEqual([true, true, true, false])
 })
 
-test('external character keys require a separate local preference, survive reload and roll back on error', async ({
-    page,
-}, info) => {
+test('one pet switch enables external keys on startup and ignores retired preferences', async ({ page }, info) => {
     await useDesktopShell(page)
     await page.setViewportSize(minimumViewport)
-    const prefs: boolean[] = []
-    await page.exposeFunction('recordExternal', (value: boolean) => prefs.push(value))
+    const calls: boolean[][] = []
+    await page.exposeFunction('recordExternal', (enabled: boolean, keys: boolean) => calls.push([enabled, keys]))
     await page.addInitScript(() => {
+        localStorage.setItem('aye.settings.petExternalKeys', 'false')
         const host = window as unknown as {
-            __TAURI_INTERNALS__: { invoke: (name: string, args: { externalKeys: boolean }) => Promise<unknown> }
-            recordExternal: (value: boolean) => Promise<number>
+            __TAURI_INTERNALS__: {
+                invoke: (name: string, args: { enabled: boolean; externalKeys: boolean }) => Promise<unknown>
+            }
+            recordExternal: (enabled: boolean, keys: boolean) => Promise<number>
         }
         const invoke = host.__TAURI_INTERNALS__.invoke
         host.__TAURI_INTERNALS__.invoke = async (name, args) => {
             if (name !== 'configure_pet') return invoke(name, args)
-            if ([2, 6].includes(await host.recordExternal(args.externalKeys))) throw Error('unavailable')
+            await host.recordExternal(args.enabled, args.externalKeys)
         }
     })
     const toggle = await settings(page)
-    const external = page.getByRole('switch', { name: '跨应用显示字母和数字' })
-    await expect(external).toHaveCount(0)
+    const card = page.getByRole('region', { name: '桌面宠物' })
+    await expect(card.getByRole('switch')).toHaveCount(1)
+    const height = await card.evaluate((el) => el.clientHeight)
     await toggle.press('Space')
-    await expect(external).not.toBeChecked()
-    await expect(external).toHaveAttribute('aria-disabled', 'false')
-    await external.press('Space')
-    await expect(page.getByRole('alert')).toContainText('未能更新桌面宠物')
-    await expect(external).not.toBeChecked()
+    await expect(toggle).toHaveAttribute('aria-disabled', 'false')
     await expect(toggle).toBeChecked()
-    await external.press('Space')
-    await expect(external).toHaveAttribute('aria-disabled', 'false')
-    await expect(external).toBeChecked()
-    await expect(external).toBeFocused()
+    await expect(card.getByRole('switch')).toHaveCount(1)
+    expect(await card.evaluate((el) => el.clientHeight)).toBe(height)
     await page.locator('.general-cards').screenshot({ path: info.outputPath('pet-controls-narrow.png') })
-    await page.reload()
-    await expect.poll(() => prefs).toEqual([false, true, true, true])
-    await rail(page).getByRole('button', { name: '设置', exact: true }).click()
-    await rail(page).getByRole('button', { name: '通用', exact: true }).click()
-    await expect(external).toBeChecked()
     await page.setViewportSize({ width: 1440, height: 900 })
+    await settings(page)
+    await expect(toggle).toBeChecked()
+    await expect(toggle).toHaveAttribute('aria-disabled', 'false')
+    await page.locator('[data-aye-swatch="carbon"]').click()
     await page.locator('.general-cards').screenshot({ path: info.outputPath('pet-controls-wide.png') })
     await toggle.press('Space')
     await expect(toggle).toHaveAttribute('aria-disabled', 'false')
-    await expect(external).toHaveCount(0)
-    await toggle.press('Space')
-    await expect(page.getByRole('alert')).toContainText('未能更新桌面宠物')
     await expect(toggle).not.toBeChecked()
-    await toggle.press('Space')
-    await expect(external).not.toBeChecked()
-    await expect.poll(() => prefs).toEqual([false, true, true, true, true, true, false])
-    await expect(toggle).toBeChecked()
-    await external.press('Space')
-    await expect(external).toBeChecked()
-    await expect(external).toHaveAttribute('aria-disabled', 'false')
-    await external.press('Space')
-    await expect(external).not.toBeChecked()
-    await expect.poll(() => prefs.slice(7)).toEqual([true, false])
+    await expect
+        .poll(() => calls)
+        .toEqual([
+            [true, true],
+            [true, true],
+            [false, false],
+        ])
 })
 
 test('the 112px cat keeps a clear outline and legible whiskers while breathing', async ({ page }) => {
@@ -251,6 +244,127 @@ async function openCat(page: Page, labels = menuLabels, layout = centered, notic
     }
 }
 
+test('break clock defers for a busy cat and resets on idle, sleep and disabled reminders', () => {
+    const due = createBreakClock()
+    const interval = 50 * 60 * 1000
+    for (let t = 0; t <= interval; t += 5000) expect(due(t, true, true)).toBe(false)
+    expect(due(interval + 1, true, false)).toBe(true)
+    expect(due(interval + 2, true, false)).toBe(false)
+    expect(due(2 * interval, true, false)).toBe(false)
+    for (let t = 2 * interval; t < 3 * interval; t += 5000) expect(due(t, true, false)).toBe(false)
+    expect(due(3 * interval, false, false)).toBe(false)
+    expect(due(3 * interval + 1, true, false)).toBe(false)
+})
+
+test('only fresh local actions animate, approvals are scoped and project completion is deduplicated', async () => {
+    const scope = effectScope()
+    const events: unknown[] = []
+    const listener = new BroadcastChannel('aye.pet.reactions')
+    listener.onmessage = ({ data }) => events.push(data)
+    const session = ref('first')
+    const completed = ref<{ id: string }>()
+    const recorded = ref<{ id: string }>()
+    const active = ref(true)
+    const remindersOn = ref(true)
+    const row = { id: 'secret', projectId: 'project', status: 'awaitingEdit' as WorkStatus }
+    const sessions = ref([row])
+    const tasks = ref<(typeof row)[]>([])
+    const opened: string[] = []
+    const chat = { state: { running: new Map(), replies: 0 } }
+    try {
+        const state = scope.run(() =>
+            usePetLinks({
+                scope: session,
+                active,
+                completed,
+                recorded,
+                remindersOn,
+                chat,
+                assistant: chat,
+                projects: { sessions, selectedId: ref('') },
+                team: { tasks },
+                openItem: () => {},
+                openChat: () => {},
+                openProject: (id: string) => opened.push(id),
+            }),
+        )!
+        await expect.poll(() => events.at(-1)).toMatchObject({ mode: 'waiting' })
+        state.approval.value?.open()
+        expect(opened).toEqual(['secret'])
+        sessions.value = [{ ...row, status: 'editing' }]
+        await expect.poll(() => events.at(-1)).toMatchObject({ mode: 'working' })
+        expect(state.approval.value).toBeUndefined()
+        tasks.value = [{ ...row, status: 'completed' }]
+        await nextTick()
+        sessions.value = tasks.value
+        await nextTick()
+        completed.value = { id: 'secret' }
+        await nextTick()
+        recorded.value = { id: 'secret' }
+        await expect.poll(() => events.at(-1)).toMatchObject({ reaction: 'heart' })
+        expect(events.filter((e) => e && Reflect.get(e as object, 'reaction'))).toEqual([
+            { mode: 'idle', rest: true, reaction: 'wave' },
+            { mode: 'idle', rest: true, reaction: 'smile' },
+            { mode: 'idle', rest: true, reaction: 'heart' },
+        ])
+        expect(JSON.stringify(events)).not.toContain('secret')
+        session.value = 'second'
+        await expect.poll(() => events.slice(-2)).toEqual([null, expect.objectContaining({ mode: 'idle' })])
+        remindersOn.value = false
+        await expect.poll(() => events.at(-1)).toMatchObject({ mode: 'idle', rest: false })
+        active.value = false
+        await expect.poll(() => events.at(-1)).toBeNull()
+        sessions.value = [row]
+        tasks.value = []
+        expect(state.approval.value).toBeUndefined()
+    } finally {
+        scope.stop()
+        listener.close()
+    }
+})
+
+test('the cat receives Agent and habit reactions and opens a task without completing it', async ({ page }, info) => {
+    const { cat, calls } = await openCat(page, menuLabels, centered, {
+        kind: 'task',
+        title: '整理读书笔记',
+        time: '18:00',
+        later: '稍后提醒',
+        complete: '完成',
+        close: '关闭',
+        token: 'task',
+    })
+    await expect(cat).toHaveAttribute('data-notice', 'task')
+    await expect(cat.locator('.salute')).toHaveCSS('display', 'inline')
+    await page.screenshot({ path: info.outputPath('pet-task.png') })
+    await page.getByRole('button', { name: '整理读书笔记' }).click()
+    await expect.poll(() => calls).toContain('open_pet_main')
+    expect(calls).toContain('open')
+    expect(calls).not.toContain('complete')
+    const send = (data: unknown) =>
+        page.evaluate((data) => {
+            const channel = new BroadcastChannel('aye.pet.reactions')
+            channel.postMessage(data)
+            channel.close()
+        }, data)
+    await send({ mode: 'working' })
+    await expect(cat.locator('.spectacles')).toBeVisible()
+    await cat.screenshot({ path: info.outputPath('pet-working.png') })
+    await send({ mode: 'waiting' })
+    await expect(cat.locator('.attention')).toBeVisible()
+    await cat.screenshot({ path: info.outputPath('pet-waiting.png') })
+    await send({ mode: 'idle', reaction: 'heart' })
+    await expect(cat.locator('.love')).toHaveCSS('display', 'inline')
+    await expect(cat.locator('.lids')).toHaveCSS('opacity', '1')
+    await cat.screenshot({ path: info.outputPath('pet-heart.png') })
+    await send(null)
+    await expect(cat).not.toHaveAttribute('data-reaction', 'heart')
+    await expect(cat.locator('.spectacles')).toBeHidden()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await send({ mode: 'working', reaction: 'wave' })
+    await expect(cat.locator('.spectacles')).toBeVisible()
+    await expect(cat.locator('.salute')).toBeHidden()
+})
+
 test('the mouse follows movement and the paws react to button holds and stationary input', async ({ page }, info) => {
     const { cat, setGaze, calls } = await openCat(page)
     const hand = cat.locator('.mouse-hand')
@@ -305,6 +419,23 @@ test('external control feedback wakes the cat, lights the matching key and yield
     await expect(cat).toHaveAttribute('data-key', 'ArrowLeft')
     await expect(cat.locator('.key-light')).toHaveCSS('opacity', '1')
     await cat.screenshot({ path: info.outputPath('external-control.png') })
+    for (const [control, text] of [
+        ['AltLeft', 'LAlt'],
+        ['AltRight', 'RAlt'],
+        ['ShiftLeft', 'L⇧'],
+        ['ShiftRight', 'R⇧'],
+        ['CapsLock', 'Caps'],
+    ] as const) {
+        setGaze([1, 2, false, 0, { control }])
+        await expect(label).toHaveText(text)
+        await expect(cat).toHaveAttribute('data-key', control)
+        await expect(cat.locator('.key-light')).toHaveCSS('opacity', '1')
+    }
+    for (const control of ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'] as const) {
+        setGaze([1, 2, false, 0, { control }])
+        await expect(label).toHaveText(control)
+        await expect(cat).not.toHaveAttribute('data-highlight')
+    }
     setGaze([1, 2, false, 0, { control: 'Space' }])
     await expect(label).toHaveText('Space')
     setGaze([1, 2, false, 0, 'rest'])
@@ -491,6 +622,11 @@ test('the pet magnifies the last Aye key, hides private input and moves between 
     for (const [key, code, name] of [
         ['x', 'KeyX', 'X'],
         ['Shift+g', 'KeyG', 'G'],
+        ['AltLeft', 'AltLeft', 'LAlt'],
+        ['AltRight', 'AltRight', 'RAlt'],
+        ['ShiftLeft', 'ShiftLeft', 'L⇧'],
+        ['ShiftRight', 'ShiftRight', 'R⇧'],
+        ['CapsLock', 'CapsLock', 'Caps'],
         ['5', 'Digit5', '5'],
         [';', 'Semicolon', ';'],
         ['Space', 'Space', 'Space'],
@@ -527,6 +663,10 @@ test('the pet magnifies the last Aye key, hides private input and moves between 
     await expect(cat).not.toHaveAttribute('data-key')
     await expect(label).toBeEmpty()
     await expect(label).not.toHaveAttribute('data-leaked')
+    await rail(page).getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('switch', { name: '桌面宠物', exact: true }).press('AltLeft')
+    await expect(label).toHaveText('LAlt')
+    await expect(cat).toHaveAttribute('data-key', 'AltLeft')
     await pet.close()
 })
 
@@ -555,6 +695,25 @@ test('Windows keys without a scan code wake the cat, including the final keyup f
     await expect(cat).toHaveAttribute('data-mood', 'sleeping')
     setGaze([0, 0, false, 0, 'rest'])
     await expect(cat).toHaveAttribute('data-mood', 'waking')
+    for (const [key, vk, text] of [
+        ['Shift', 16, 'Shift'],
+        ['Shift', 161, 'R⇧'],
+        ['Unidentified', 20, 'Caps'],
+        ['Unidentified', 112, 'F1'],
+        ['Unidentified', 123, 'F12'],
+    ] as const) {
+        await send('rawKeyDown', key, vk)
+        await send('keyUp', key, vk)
+        await expect(label).toHaveText(text)
+    }
+    await send('rawKeyDown', 'Alt', 18)
+    await send('keyUp', 'Alt', 18)
+    await expect(label).toHaveText('Alt')
+    await expect(cat).not.toHaveAttribute('data-highlight')
+    await send('rawKeyDown', 'AltGraph', 165)
+    await send('keyUp', 'AltGraph', 165)
+    await expect(label).toHaveText('RAlt')
+    await expect(cat).toHaveAttribute('data-highlight')
     await send('rawKeyDown', '5', 53)
     await send('keyUp', '5', 53)
     await expect(cat).toHaveAttribute('data-key', 'Digit5')
@@ -1083,6 +1242,11 @@ async function assistant(page: Page) {
                         return 2
                     }
                     if (name === 'set_pet_reminder') Reflect.set(window, 'petNotice', Reflect.get(args, 'notice'))
+                    if (name === 'list_agent_team_activity') return Reflect.get(window, 'petTeams') ?? []
+                    if (name === 'plugin:event|listen' && args.event === 'agent-project-work-changed') {
+                        Reflect.set(window, 'petWorkChanged', callbacks[args.handler])
+                        return 3
+                    }
                     if (name === 'show_reminder_notification') await Reflect.get(window, 'petCall')(name)
                     if (name === 'configure_pet') Reflect.set(window, 'petMenu', args.labels.actions)
                     if (name === 'open_agent_provider') {
@@ -1123,6 +1287,36 @@ async function assistant(page: Page) {
         page.evaluate((payload) => Reflect.get(window, 'petListener')({ payload }), payload)
     return { send, calls }
 }
+
+test('approval supersedes the default break and disabling the pet retires its token', async ({ page }) => {
+    const { send } = await assistant(page)
+    await send('settings')
+    const toggle = page.getByRole('switch', { name: '桌面宠物', exact: true })
+    await expect(toggle).toBeChecked()
+    const notice = () => page.evaluate(() => Reflect.get(window, 'petNotice') as PetNotice | null)
+    await page.evaluate(() => {
+        const channel = new BroadcastChannel('aye.pet.reactions')
+        channel.postMessage('break')
+        channel.close()
+    })
+    await expect.poll(notice).toMatchObject({ kind: 'break' })
+    await page.evaluate(() => {
+        Reflect.set(window, 'petTeams', [
+            { id: 'foo', projectId: 'bar', status: 'awaitingCheck', objective: 'private' },
+        ])
+        Reflect.get(window, 'petWorkChanged')({})
+    })
+    await expect.poll(notice).toMatchObject({ kind: 'approval', complete: '查看请求' })
+    const approval = (await notice())!
+    expect(JSON.stringify(approval)).not.toContain('private')
+    await toggle.press('Space')
+    await expect.poll(notice).toBeNull()
+    await page.evaluate(
+        (token) => Reflect.get(window, 'noticeListener')({ payload: { token, action: 'open' } }),
+        approval.token,
+    )
+    await expect(toggle).not.toBeChecked()
+})
 
 test(
     'enabled pet replaces the Windows toast, rejects stale actions and times out at 30 seconds',

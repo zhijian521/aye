@@ -1,3 +1,4 @@
+import { shallowRef } from 'vue'
 import type { Workspace, Space } from '../../shared/workspace'
 import type {
     ProjectBoard,
@@ -13,6 +14,7 @@ import { saveLocalProjectBoard } from './local-project-todos'
 
 export function createDesktopBoard(workspace: Workspace) {
     const { ready } = workspace
+    const completed = shallowRef<{ id: string }>()
     async function signIn(owner: string, isCurrent: () => boolean) {
         const [origin, user] = JSON.parse(owner) as [string, string]
         const selected = await workspace.ready().catch(() => undefined)
@@ -70,6 +72,8 @@ export function createDesktopBoard(workspace: Workspace) {
             try {
                 await workspace.run('save', { board, expected: previous, command, operation }, space)
                 modified()
+                if (space === workspace.current.value && command.type === 'task.complete' && command.completed)
+                    completed.value = { id: command.id }
             } catch (error) {
                 if ((error as { code?: string })?.code !== 'conflict') throw error
                 return { status: 'conflict' as const, board: await workspace.run<ProjectBoard>('board', {}, space) }
@@ -87,5 +91,5 @@ export function createDesktopBoard(workspace: Workspace) {
             return saveInSpace(await ready(), revision, command, crypto.randomUUID(), () => true)
         },
     }
-    return { api, saveInSpace, signIn, ready, list, stats, detail, archive, restore, checkDate }
+    return { api, saveInSpace, completed, signIn, ready, list, stats, detail, archive, restore, checkDate }
 }

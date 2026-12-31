@@ -311,7 +311,7 @@ watch(shortcutSettings.preferenceError, (error) => {
     if (error) announcementMessages.show(error, { duration: 30000 })
 })
 provide(reminderKey, reminders.commands)
-const alarmMessages = reminderNotices(reminders, desktop, petActions?.enabled)
+const alarmMessages = reminderNotices(reminders, desktop, petActions?.enabled, petActions?.links)
 watch(reminders.storage.ready, (ready) => {
     if (ready) void reminders.tick()
 })

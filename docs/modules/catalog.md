@@ -559,10 +559,10 @@
 ## settings.pet · 桌面宠物
 
 - [docs/modules/workbench.md#桌面宠物](workbench.md#桌面宠物)
-- 入口 · [app/src/features/settings/desktop-pet.ts](../../app/src/features/settings/desktop-pet.ts) · [app/src/features/settings/pet-behavior.ts](../../app/src/features/settings/pet-behavior.ts) · [app/src/features/settings/pet-drop.ts](../../app/src/features/settings/pet-drop.ts) · [app/src/features/settings/PetAssistant.vue](../../app/src/features/settings/PetAssistant.vue) · [app/pet.html](../../app/pet.html) · [app/src/app/pet/](../../app/src/app/pet) · [app/src/contracts/pet.ts](../../app/src/contracts/pet.ts) · [app/src/desktop/pet.ts](../../app/src/desktop/pet.ts) · [app/src/shared/read-attachment.ts](../../app/src/shared/read-attachment.ts) · [app/src-tauri/src/pet.rs](../../app/src-tauri/src/pet.rs) · [app/src-tauri/src/pet/](../../app/src-tauri/src/pet) · [app/src-tauri/capabilities/pet-window.json](../../app/src-tauri/capabilities/pet-window.json)
+- 入口 · [app/src/features/settings/desktop-pet.ts](../../app/src/features/settings/desktop-pet.ts) · [app/src/features/settings/pet-behavior.ts](../../app/src/features/settings/pet-behavior.ts) · [app/src/features/settings/pet-drop.ts](../../app/src/features/settings/pet-drop.ts) · [app/src/features/settings/PetAssistant.vue](../../app/src/features/settings/PetAssistant.vue) · [app/pet.html](../../app/pet.html) · [app/src/app/pet/](../../app/src/app/pet) · [app/src/app/pet-links.ts](../../app/src/app/pet-links.ts) · [app/src/contracts/pet.ts](../../app/src/contracts/pet.ts) · [app/src/desktop/pet.ts](../../app/src/desktop/pet.ts) · [app/src/shared/read-attachment.ts](../../app/src/shared/read-attachment.ts) · [app/src-tauri/src/pet.rs](../../app/src-tauri/src/pet.rs) · [app/src-tauri/src/pet/](../../app/src-tauri/src/pet) · [app/src-tauri/capabilities/pet-window.json](../../app/src-tauri/capabilities/pet-window.json)
 - 快测 · [.dev/tests/desktop-pet.spec.ts](../../.dev/tests/desktop-pet.spec.ts) · `@settings.pet`
-- 指定模块验证 · `web:settings.pet`、`web:shell`、`web:home.composer`、`web:home-tasks`、`web:notes`、`web:agent.composer`、`web:fantasy.alarm`、`web:reminders`、`windows`
-- 关联模块 · shell、desktop.tauri、home.composer、home-tasks、notes、shared.chat、agent.composer、fantasy.alarm、reminders
+- 指定模块验证 · `web:settings.pet`、`web:shell`、`web:home.composer`、`web:home-tasks`、`web:notes`、`web:agent.composer`、`web:agent.chat`、`web:agent.assistant`、`web:agent.project`、`web:todos`、`web:habits`、`web:fantasy.alarm`、`web:reminders`、`windows`
+- 关联模块 · shell、desktop.tauri、home.composer、home-tasks、notes、shared.chat、agent.composer、agent.chat、agent.assistant、agent.project、todos、habits、fantasy.alarm、reminders
 - 核对键鼠位置、键名隐私、托盘、菜单裁剪与焦点。拖入先预览，检查权限、草稿、取消和超限。
 
 ## settings.appearance · 外观编辑与预览

@@ -3,10 +3,21 @@ use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalSize, WebviewWindow};
 
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Task,
+    Habit,
+    Approval,
+    Break,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Notice {
     token: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<Kind>,
     title: String,
     time: String,
     later: String,
@@ -14,6 +25,18 @@ pub struct Notice {
     close: String,
 }
 impl Notice {
+    fn accepts(&self, action: &str) -> bool {
+        match action {
+            "dismiss" => true,
+            "open" => matches!(self.kind, Some(Kind::Task | Kind::Habit | Kind::Approval)),
+            "later" => !self.later.is_empty(),
+            "complete" => {
+                self.complete.is_some() && !matches!(self.kind, Some(Kind::Approval | Kind::Break))
+            }
+            _ => false,
+        }
+    }
+
     fn valid(&self) -> bool {
         self.token.len() == 36
             && self
@@ -143,11 +166,7 @@ pub fn pet_reminder(
     let scale = window.scale_factor().map_err(message)?;
     let hwnd = window.hwnd().map_err(message)?;
     if let Some(action) = action {
-        if token.as_ref() != Some(&notice.token)
-            || !(action == "dismiss"
-                || action == "later" && !notice.later.is_empty()
-                || action == "complete" && notice.complete.is_some())
-        {
+        if token.as_ref() != Some(&notice.token) || !notice.accepts(&action) {
             return Err("expired notice".into());
         }
         if menu.layout.is_none() {
@@ -188,6 +207,27 @@ pub fn pet_reminder(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn review_only_opens_the_original_request() {
+        let mut notice = Notice {
+            token: "00000000-0000-4000-8000-000000000000".into(),
+            title: "Review".into(),
+            time: "Agent".into(),
+            close: "Close".into(),
+            complete: Some("View".into()),
+            later: String::new(),
+            kind: Some(Kind::Approval),
+        };
+        assert!(notice.valid() && notice.accepts("open"));
+        assert!(!notice.accepts("complete") && !notice.accepts("later"));
+        notice.kind = Some(Kind::Break);
+        assert!(notice.accepts("dismiss") && !notice.accepts("open"));
+        notice.kind = Some(Kind::Task);
+        assert!(notice.accepts("complete") && notice.accepts("open"));
+        notice.kind = None;
+        assert!(!notice.accepts("open"));
+    }
+
     #[test]
     fn bubble_fits_work_area_and_keeps_cat_fixed() {
         let area = Point::new(-1920, 40);

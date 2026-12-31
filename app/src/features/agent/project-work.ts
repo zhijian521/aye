@@ -8,6 +8,7 @@ import {
     type WorkSummary,
 } from '../../contracts/agent-projects'
 import type { AgentAccount } from '../../contracts/agent-provider'
+export { activeWork, awaitingWorkApproval, type WorkSummary } from '../../contracts/agent-projects'
 
 export function createProjectWork(
     api: AgentProjects,

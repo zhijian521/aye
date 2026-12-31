@@ -165,10 +165,10 @@ export const moduleCatalog = [
 
   settings('settings', '通用设置', [''], '服务联测账号，搜索联测首页，语言联测本地化。', { files: ['theme'], consumers: ['home', 'account', 'localization'] }),
   settings('settings.general', '设置卡片布局', ['SettingsPage.vue'], '核对卡片重排、焦点和桌宠开关。', { consumers: ['settings.pet'], checks: ['web:settings', 'web:settings.pet'] }),
-  settings('settings.pet', '桌面宠物', ['desktop-pet.ts', 'pet-behavior.ts', 'pet-drop.ts', 'PetAssistant.vue', '/app/pet.html', '/app/src/app/pet/', '/app/src/contracts/pet.ts', '/app/src/desktop/pet.ts', '/app/src/shared/read-attachment.ts', '/app/src-tauri/src/pet.rs', '/app/src-tauri/src/pet/', '/app/src-tauri/capabilities/pet-window.json'],
+  settings('settings.pet', '桌面宠物', ['desktop-pet.ts', 'pet-behavior.ts', 'pet-drop.ts', 'PetAssistant.vue', '/app/pet.html', '/app/src/app/pet/', '/app/src/app/pet-links.ts', '/app/src/contracts/pet.ts', '/app/src/desktop/pet.ts', '/app/src/shared/read-attachment.ts', '/app/src-tauri/src/pet.rs', '/app/src-tauri/src/pet/', '/app/src-tauri/capabilities/pet-window.json'],
     '核对键鼠位置、键名隐私、托盘、菜单裁剪与焦点。拖入先预览，检查权限、草稿、取消和超限。', {
-      level: 4, files: ['desktop-pet'], consumers: ['shell', 'desktop.tauri', 'home.composer', 'home-tasks', 'notes', 'shared.chat', 'agent.composer', 'fantasy.alarm', 'reminders'],
-      checks: ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'web:reminders', 'windows'],
+      level: 4, files: ['desktop-pet'], consumers: ['shell', 'desktop.tauri', 'home.composer', 'home-tasks', 'notes', 'shared.chat', 'agent.composer', 'agent.chat', 'agent.assistant', 'agent.project', 'todos', 'habits', 'fantasy.alarm', 'reminders'],
+      checks: ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:agent.chat', 'web:agent.assistant', 'web:agent.project', 'web:todos', 'web:habits', 'web:fantasy.alarm', 'web:reminders', 'windows'],
     }),
   settings('settings.appearance', '外观编辑与预览', ['AppearanceDialog.vue', 'ThemeSettings.vue', 'ThemeLibrary.vue', 'ThemeAdjustments.vue',
     'ThemeColorField.vue', 'ThemeColors.vue', 'ThemeScene.vue', 'ThemeSlider.vue'], '全局色板、持久化或主题变量跑完整前端。', { docs: ['docs/standards/theme.md'] }),

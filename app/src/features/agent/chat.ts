@@ -45,6 +45,7 @@ export function createAgentChat(bridge: AgentChat, assistant = false, getTools?:
         visible: false,
         libraryOpen: false,
         unread: new Set<string>(),
+        replies: 0,
         running,
         services: [] as Service[],
         enabledProvider: '',
@@ -556,6 +557,7 @@ export function createAgentChat(bridge: AgentChat, assistant = false, getTools?:
             if (running.get(chatId) !== task) return
             if (task.revoked) throw 'revoked'
             turn.answer = typeof answer === 'string' ? answer : answer.answer
+            if (!task.stopping) state.replies++
             if (turn.route && typeof answer !== 'string') turn.route.usage = answer.usage
             if (!state.visible || state.current !== chatId) state.unread.add(chatId)
         } catch (reason) {

@@ -42,14 +42,6 @@ const emit = defineEmits<{ searchEngine: [engine: SearchEngine] }>()
                         @update:model-value="pet.setEnabled"
                     />
                 </div>
-                <Switch
-                    v-if="pet.enabled.value"
-                    :model-value="pet.externalKeys.value"
-                    :aria-disabled="pet.busy.value"
-                    :label="t('settings.pet.externalKeys')"
-                    @click="pet.busy.value && $event.preventDefault()"
-                    @update:model-value="pet.setExternalKeys"
-                />
                 <p v-if="pet.failed.value" role="alert">{{ t('settings.pet.failed') }}</p>
                 <p v-else-if="pet.sessionOnly.value" role="status">{{ t('settings.pet.session') }}</p>
             </SurfacePanel>

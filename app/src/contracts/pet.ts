@@ -27,6 +27,12 @@ type PetControl =
     | 'ArrowRight'
     | 'ArrowUp'
     | 'ArrowDown'
+    | 'AltLeft'
+    | 'AltRight'
+    | 'ShiftLeft'
+    | 'ShiftRight'
+    | 'CapsLock'
+    | `F${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12}`
     | 'Backspace'
     | 'Enter'
     | 'Space'
@@ -38,12 +44,13 @@ export type PetGaze = [x: number, y: number, idle: boolean, dock: -1 | 0 | 1, ac
 /** 桌宠只接收当前气泡的文案与一次性标识，不持有任务 ID 或工作区权限。 */
 export interface PetNotice {
     token: string
+    kind?: 'task' | 'habit' | 'approval' | 'break'
     title: string
     time: string
     later: string
     complete?: string | null
     close: string
 }
-export type PetNoticeResponse = { token: string; action: 'later' | 'complete' | 'dismiss' }
+export type PetNoticeResponse = { token: string; action: 'later' | 'complete' | 'dismiss' | 'open' }
 export type PetNoticeEvent = PetNoticeResponse | { token: string; action: 'pause' | 'resume' }
 export type PetNoticeView = [PetNotice, { x: number; y: number; width: number; below: boolean }]

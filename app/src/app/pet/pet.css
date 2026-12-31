@@ -94,6 +94,124 @@ body {
 .key-pop {
     opacity: 0;
 }
+.spectacles,
+.attention,
+.salute,
+.love,
+.yawn {
+    display: none;
+}
+.pet[data-agent='working'] .spectacles,
+.pet[data-agent='waiting'] .attention {
+    display: inline;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .pet[data-reaction] svg,
+    .pet[data-agent='waiting'] svg {
+        --offset: 0%;
+    }
+    .pet[data-agent='waiting'][data-mood='awake']:not([aria-expanded='true'], [data-drop]) .head-turn {
+        animation: peek 780ms ease-out both;
+    }
+    .pet:is([data-reaction='heart'], [data-reaction='smile']) .eye {
+        --openness: 0;
+    }
+    .pet:is([data-reaction='heart'], [data-reaction='smile']) .lids {
+        transform-origin: 512px 436px;
+        transform: scaleY(-1);
+        opacity: 1;
+        transition-delay: 100ms;
+    }
+    .pet[data-reaction='heart'] .love {
+        display: inline;
+        animation: float-hearts 1700ms ease-out both;
+    }
+    .pet:is([data-reaction='wave'], [data-notice='task']) {
+        .salute {
+            display: inline;
+            animation: wave-paw 1350ms ease-in-out both;
+        }
+        .mouse-paw {
+            animation: lift-paw 1350ms ease-in-out both;
+        }
+        &:is([data-button], [data-key], [data-drop], [aria-expanded='true'], [data-mood='carried']) .salute {
+            visibility: hidden;
+        }
+    }
+    .pet[data-notice='break'] .yawn {
+        display: inline;
+        transform-origin: 512px 552px;
+        animation: yawn 2100ms ease-in-out both;
+    }
+    @keyframes peek {
+        0% {
+            rotate: 0deg;
+        }
+        48% {
+            rotate: -9deg;
+        }
+        100% {
+            rotate: -4deg;
+        }
+    }
+    @keyframes float-hearts {
+        0% {
+            transform: translate(512px, 260px) scale(0.3);
+            opacity: 0;
+        }
+        24% {
+            transform: translate(512px, 170px) scale(1.1);
+            opacity: 1;
+        }
+        74% {
+            transform: translate(512px, 128px);
+            opacity: 1;
+        }
+        100% {
+            transform: translate(512px, 86px) scale(0.9);
+            opacity: 0;
+        }
+    }
+    @keyframes wave-paw {
+        0%,
+        100% {
+            transform: translate(176px, 737px) scale(0.8);
+            opacity: 0;
+        }
+        13%,
+        87% {
+            opacity: 1;
+        }
+        25%,
+        63% {
+            transform: translate(132px, 574px) rotate(-19deg) scale(0.89);
+        }
+        45%,
+        78% {
+            transform: translate(158px, 608px) rotate(18deg) scale(0.89);
+        }
+    }
+    @keyframes lift-paw {
+        0%,
+        100% {
+            opacity: 1;
+        }
+        10%,
+        90% {
+            opacity: 0;
+        }
+    }
+    @keyframes yawn {
+        0%,
+        100% {
+            transform: scale(0);
+        }
+        40%,
+        64% {
+            transform: scale(1);
+        }
+    }
+}
 .key-pop text {
     font-family: var(--zj-font), 'Segoe UI Symbol', sans-serif;
     font-weight: 400;

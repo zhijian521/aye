@@ -1,4 +1,4 @@
-//! A focus check for the optional external keycap display. No text properties.
+//! A focus check for external keycaps. No text properties.
 use std::{sync::mpsc, time::Duration};
 use tokio::sync::oneshot;
 use windows::Win32::{
@@ -36,7 +36,7 @@ impl Probe {
             .name("pet-focus".into())
             .spawn(move || {
                 // Keep UI Automation outside Tauri's event loop and release all COM
-                // references on the same thread when the preference is turned off.
+                // references on the same thread when the pet is turned off.
                 unsafe {
                     if CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() {
                         let _ = run(rx, ready);

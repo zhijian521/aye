@@ -24,8 +24,8 @@ export type {
     PetNoticeView,
 } from '../contracts/pet'
 
-export function configurePet(enabled: boolean, labels: PetLabels, externalKeys: boolean) {
-    return invoke<void>('configure_pet', { enabled, labels, externalKeys })
+export function configurePet(enabled: boolean, labels: PetLabels) {
+    return invoke<void>('configure_pet', { enabled, labels, externalKeys: enabled })
 }
 
 export function listenPetActions(receive: (action: PetAction) => void) {

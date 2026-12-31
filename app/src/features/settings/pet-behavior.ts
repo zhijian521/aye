@@ -2,14 +2,18 @@ type Mood = 'awake' | 'sleeping' | 'waking' | 'happy' | 'carried' | 'landing'
 type IdleAction = 'ear-left' | 'ear-right' | 'look-left' | 'look-right'
 type Side = -1 | 0 | 1
 
-// Only allowlisted key identifiers leave the Aye window. Never send editor contents.
-export function petKeyChannel() {
+function channel(name: string) {
     try {
-        return new BroadcastChannel('aye.pet.keycap')
+        return new BroadcastChannel(name)
     } catch {
         return undefined
     }
 }
+
+export type PetReaction = 'wave' | 'heart' | 'smile'
+export const petReactionChannel = () => channel('aye.pet.reactions')
+// Only allowlisted key identifiers leave the Aye window. Never send editor contents.
+export const petKeyChannel = () => channel('aye.pet.keycap')
 
 // The same allowlist controls what leaves the main window and what the pet displays.
 const symbols = new Map(
@@ -36,6 +40,7 @@ const symbols = new Map(
         Semicolon: ';',
         Quote: "'",
         Enter: '↵',
+        Shift: 'Shift',
         ShiftLeft: 'L⇧',
         ShiftRight: 'R⇧',
         Comma: ',',
@@ -45,6 +50,7 @@ const symbols = new Map(
         ControlRight: 'RCtrl',
         MetaLeft: 'LWin',
         MetaRight: 'RWin',
+        Alt: 'Alt',
         AltLeft: 'LAlt',
         AltRight: 'RAlt',
         ContextMenu: 'Menu',
@@ -70,13 +76,26 @@ for (const [code, name] of symbols) {
 
 // Some Windows input sources provide a virtual key but no scan code in WebView2.
 function petKeyCode(event: KeyboardEvent) {
-    if (event.code && event.code !== 'Unidentified') return event.code
+    if (event.code && !['Unidentified', 'Alt', 'Shift'].includes(event.code)) return event.code
     if (event.location === KeyboardEvent.DOM_KEY_LOCATION_NUMPAD) return
+    const key = event.key === 'AltGraph' ? 'Alt' : event.key
+    if (key === 'Alt' || key === 'Shift' || event.code === 'Alt' || event.code === 'Shift') {
+        const modifier = key === 'Shift' || event.code === 'Shift' ? 'Shift' : 'Alt'
+        const left = modifier === 'Shift' ? 160 : 164
+        if (event.location === KeyboardEvent.DOM_KEY_LOCATION_LEFT || event.keyCode === left) return modifier + 'Left'
+        if (event.location === KeyboardEvent.DOM_KEY_LOCATION_RIGHT || event.keyCode === left + 1)
+            return modifier + 'Right'
+        return modifier
+    }
+    if (key === 'Unidentified' || !key) {
+        if (event.keyCode === 20) return 'CapsLock'
+        if (event.keyCode >= 112 && event.keyCode <= 123) return 'F' + (event.keyCode - 111)
+    }
     if (/^[a-z]$/i.test(event.key)) return 'Key' + event.key.toUpperCase()
     if (/^[0-9]$/.test(event.key)) return 'Digit' + event.key
     if (event.key === ' ') return 'Space'
     if (event.key.length === 1) return punctuation.get(event.key)
-    if (/^(Shift|Control|Alt|Meta)$/.test(event.key)) {
+    if (/^(Shift|Control|Meta)$/.test(event.key)) {
         if (event.location === KeyboardEvent.DOM_KEY_LOCATION_LEFT) return event.key + 'Left'
         if (event.location === KeyboardEvent.DOM_KEY_LOCATION_RIGHT) return event.key + 'Right'
         return
@@ -87,7 +106,12 @@ function petKeyCode(event: KeyboardEvent) {
 function canShowKey(event: Event) {
     const target = event.composedPath()[0]
     if (!(target instanceof HTMLElement)) return false
-    if (target.closest('input:not([type="search"]), select, [autocomplete="one-time-code"]')) return false
+    if (
+        target.closest(
+            'input:not([type="search"], [type="checkbox"], [type="radio"]), select, [autocomplete="one-time-code"]',
+        )
+    )
+        return false
     if (target.closest('[data-pet-keys]')) return true
     return (
         !target.isContentEditable &&

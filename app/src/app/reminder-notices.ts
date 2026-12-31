@@ -7,11 +7,12 @@ import type { PetNotice, PetNoticeEvent } from '../desktop/pet'
 import type { ReminderItem, Reminders } from '../features/reminders/reminders'
 import { clock } from '../features/reminders/schedule'
 import { speakAssistantText } from '../features/fantasy-assistant/tools/alarms'
+import type { PetLinks } from './pet-links'
 
 const duration = 30_000
-type Pending = { notice: PetNotice; item?: ReminderItem }
+type Pending = { notice: PetNotice; item?: ReminderItem; open?: () => void }
 
-export function reminderNotices(center: Reminders, desktop: boolean, pet?: Ref<boolean>) {
+export function reminderNotices(center: Reminders, desktop: boolean, pet?: Ref<boolean>, links?: PetLinks) {
     const messages = createMessageQueue()
     const pending: Pending[] = []
     let current: Pending | undefined
@@ -52,7 +53,7 @@ export function reminderNotices(center: Reminders, desktop: boolean, pet?: Ref<b
                 clearTimeout(timer)
                 timer = undefined
                 void setPetReminder(null).catch(() => {})
-                inApp(entry)
+                if (entry.item || !entry.notice.kind) inApp(entry)
                 advance()
             })
     }
@@ -65,13 +66,17 @@ export function reminderNotices(center: Reminders, desktop: boolean, pet?: Ref<b
             timer = undefined
             return
         }
-        const { item } = current
+        const { item, open } = current
         clearTimeout(timer)
         timer = undefined
         current = undefined
         if (item && (action === 'later' || action === 'complete')) void center.act(item, action)
         if (!pending.length) void setPetReminder(null).catch(() => {})
         advance()
+        if (action === 'open' && links?.active.value && !document.querySelector('dialog[open]')) {
+            if (item) links.openItem(item)
+            else open?.()
+        }
     }
     if (pet)
         watch(
@@ -90,6 +95,55 @@ export function reminderNotices(center: Reminders, desktop: boolean, pet?: Ref<b
             { immediate: true },
         )
     onScopeDispose(clearPet)
+
+    function discard(matches: (entry: Pending) => boolean) {
+        for (let i = pending.length - 1; i >= 0; i--) if (matches(pending[i])) pending.splice(i, 1)
+        if (current && matches(current)) respond({ token: current.notice.token, action: 'dismiss' })
+    }
+    function prompt(kind: 'approval' | 'break', open?: () => void) {
+        if (!listening || !center.prefs.value.enabled) return
+        const review = kind === 'approval'
+        if (!review && (current || pending.length)) return
+        pending.push({
+            notice: {
+                token: crypto.randomUUID(),
+                kind,
+                time: review ? 'Agent' : t('settings.pet.pause'),
+                title: review ? t('settings.pet.approval') : t('settings.pet.stretch'),
+                later: '',
+                close: t('shell.dismissAlarm'),
+                complete: review ? t('settings.pet.review') : undefined,
+            },
+            open,
+        })
+        discard((entry) => entry.notice.kind === 'break' && review)
+        advance()
+    }
+    if (links) {
+        watch(links.scope, clearPet, { flush: 'sync' })
+        watch(links.rest, (enabled) => {
+            if (!enabled) discard((entry) => entry.notice.kind === 'break')
+        })
+        watch(links.breakDue, () => {
+            if (links.rest.value) prompt('break')
+        })
+        watch(
+            () => links.approval.value?.key,
+            (key) => {
+                discard((entry) => entry.notice.kind === 'approval')
+                if (key)
+                    prompt('approval', () => {
+                        const request = links.approval.value
+                        if (request?.key === key) request.open()
+                    })
+            },
+            { immediate: true },
+        )
+        const saved = (kind: 'task' | 'habit', id?: string) =>
+            discard((entry) => entry.item?.source?.kind === kind && entry.item.source.id === id)
+        if (links.completed) watch(links.completed, (entry) => saved('task', entry?.id))
+        watch(links.recorded, (entry) => saved('habit', entry?.id))
+    }
 
     function inApp({ notice, item }: Pending) {
         if (!item) return messages.show(notice.title, { duration })
@@ -110,6 +164,7 @@ export function reminderNotices(center: Reminders, desktop: boolean, pet?: Ref<b
         const source = item?.source
         const notice: PetNotice = {
             token: crypto.randomUUID(),
+            kind: links?.active.value ? source?.kind : undefined,
             title: Array.from(title).slice(0, 160).join(''),
             time: item?.at ? clock(item.at) : t('reminders.preview'),
             close: t('shell.dismissAlarm'),
@@ -125,6 +180,7 @@ export function reminderNotices(center: Reminders, desktop: boolean, pet?: Ref<b
         if (item && options.voice) speakAssistantText(text)
         if (pet?.value && listening) {
             pending.push({ notice, item })
+            discard((entry) => entry.notice.kind === 'break')
             advance()
             return
         }
@@ -147,7 +203,7 @@ export function reminderNotices(center: Reminders, desktop: boolean, pet?: Ref<b
     watch(center.fired, (items) => {
         if (!items.length) {
             messages.clear()
-            clearPet()
+            discard((entry) => !!entry.item || !entry.notice.kind)
             return
         }
         for (const item of items) display(item.name, item)

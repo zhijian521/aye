@@ -6,6 +6,7 @@ import { installPawMenu } from './paw-menu'
 import artwork from './cat.svg?raw'
 import { PetBehavior, petKeyChannel, petKeyName } from '../../features/settings/pet-behavior'
 import { createKeyboard } from './keyboard'
+import { installReactions } from './reactions'
 import { readPetDrop } from '../../features/settings/pet-drop'
 import { draftFor } from '../../features/settings/theme-appearance'
 import { isThemePreference, readSavedTheme } from '../../features/settings/theme-preferences'
@@ -31,6 +32,7 @@ const keyboard = createKeyboard(cat)
 const pupils = cat.querySelectorAll<SVGGElement>('.pupils')
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 let reduced = motion.matches
+const updateRest = isDesktopRuntime() ? installReactions(cat, motion) : undefined
 let behavior = new PetBehavior(performance.now())
 let press: { id: number; x: number; y: number; offset: number[] } | undefined
 let dragged = false
@@ -120,6 +122,7 @@ async function sample() {
                 behavior.wakeForKey(performance.now())
             }
             behavior.update(performance.now(), Math.hypot(x, y), moved, idle && !cat.hasAttribute('data-key'), dock)
+            updateRest?.(idle, performance.now())
             render(moved)
             if (pawsBusy()) {
                 releasePaws()

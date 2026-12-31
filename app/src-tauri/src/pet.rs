@@ -78,11 +78,12 @@ fn external_window() -> Option<(usize, u32)> {
     Some((window.0 as usize, pid))
 }
 
-fn external_control(same_window: bool, event: Activity) -> Activity {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, VK_BACK, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE,
-        VK_TAB, VK_UP,
-    };
+fn external_control(
+    same_window: bool,
+    event: Activity,
+    modifiers_down: &mut [bool; 4],
+) -> Activity {
+    use windows::Win32::UI::Input::KeyboardAndMouse::*;
     if same_window && event == Activity::Rest {
         return event;
     }
@@ -96,14 +97,46 @@ fn external_control(same_window: bool, event: Activity) -> Activity {
         (VK_SPACE, "Space"),
         (VK_TAB, "Tab"),
         (VK_ESCAPE, "Escape"),
+        (VK_CAPITAL, "CapsLock"),
+        (VK_F1, "F1"),
+        (VK_F2, "F2"),
+        (VK_F3, "F3"),
+        (VK_F4, "F4"),
+        (VK_F5, "F5"),
+        (VK_F6, "F6"),
+        (VK_F7, "F7"),
+        (VK_F8, "F8"),
+        (VK_F9, "F9"),
+        (VK_F10, "F10"),
+        (VK_F11, "F11"),
+        (VK_F12, "F12"),
     ];
     // Drain every control together. Only use a recent-tap hint with a fresh input
     // pulse in the same foreground window. The hint alone is not reliable.
     let states = controls.map(|(key, name)| (name, unsafe { GetAsyncKeyState(i32::from(key.0)) }));
+    let modifiers = [
+        (VK_LMENU, "AltLeft"),
+        (VK_RMENU, "AltRight"),
+        (VK_LSHIFT, "ShiftLeft"),
+        (VK_RSHIFT, "ShiftRight"),
+    ]
+    .map(|(key, code)| (code, unsafe { GetAsyncKeyState(i32::from(key.0)) }));
+    let modifier = modifier_feedback(modifiers_down, modifiers);
     if event != Activity::Input || !same_window {
         return event;
     }
-    control_feedback(states)
+    if states.iter().any(|(_, state)| *state < 0 || state & 1 != 0) {
+        return control_feedback(states);
+    }
+    modifier
+}
+
+// A held modifier must not mask later keys or fire again on mouse movement.
+fn modifier_feedback(down: &mut [bool; 4], states: [(&'static str, i16); 4]) -> Activity {
+    control_feedback(states.into_iter().zip(down).map(|((code, state), held)| {
+        let previous = std::mem::replace(held, state < 0);
+        (code, if previous { 0 } else { state })
+    }))
 }
 
 fn control_feedback(states: impl IntoIterator<Item = (&'static str, i16)>) -> Activity {
@@ -116,7 +149,7 @@ fn control_feedback(states: impl IntoIterator<Item = (&'static str, i16)>) -> Ac
     }
 }
 
-// Only called after the opt-in and a successful editor check. Consume stale
+// Only called after a successful editor check. Consume stale
 // tap hints on focus changes without ever displaying them in another editor.
 fn character_feedback(focus: Focus, event: Activity, continuous: bool) -> Activity {
     use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -181,14 +214,27 @@ fn editor_feedback(
     continuous: bool,
     states: &[(&'static str, i16)],
 ) -> Activity {
-    if focus != Focus::Same || !continuous || event != Activity::Input {
+    if focus != Focus::Same
+        || !continuous
+        || !matches!(
+            event,
+            Activity::Input
+                | Activity::Control("ShiftLeft" | "ShiftRight" | "AltLeft" | "AltRight")
+        )
+    {
         return event;
     }
     // A held key takes precedence over an earlier, already released key.
-    if states.iter().any(|(_, value)| *value < 0) {
-        return control_feedback(states.iter().copied().filter(|(_, value)| *value < 0));
+    let held = states.iter().any(|(_, value)| *value < 0);
+    match control_feedback(
+        states
+            .iter()
+            .copied()
+            .filter(|(_, value)| !held || *value < 0),
+    ) {
+        Activity::Input => event,
+        key => key,
     }
-    control_feedback(states.iter().copied())
 }
 
 fn sample_input(pet: &mut Shortcuts) -> (bool, Activity) {
@@ -326,6 +372,7 @@ pub struct MenuView {
 #[derive(Default)]
 struct Shortcuts {
     last_input: Option<u32>,
+    modifiers_down: [bool; 4],
     foreground: Option<(usize, u32)>,
     probe: Option<Arc<Probe>>,
     editor: EditorState,
@@ -373,6 +420,7 @@ impl EditorState {
 impl Shortcuts {
     fn reset_input(&mut self) {
         self.last_input = None;
+        self.modifiers_down = [false; 4];
         self.foreground = None;
         self.editor = EditorState::default();
         self.last_cursor = None;
@@ -511,21 +559,39 @@ fn fit(origin: i32, available: u32, size: u32, saved: Option<i32>, margin: i32) 
         .clamp(origin, end)
 }
 
-fn place(pet: &WebviewWindow, saved: Option<Point>, remember: bool) -> tauri::Result<()> {
-    let monitor = match saved {
-        Some(_) if remember => {
-            let cursor = pet.cursor_position()?;
-            pet.monitor_from_point(cursor.x, cursor.y)?
-        }
-        Some(p) => pet.monitor_from_point(p.x.into(), p.y.into())?,
-        None => None,
+fn grab_position(cursor: PhysicalPosition<f64>, offset: [f64; 2], scale: f64) -> Point {
+    let size = SIZE * scale;
+    Point::new(
+        (cursor.x - offset[0] * size).round() as i32,
+        (cursor.y - offset[1] * size).round() as i32,
+    )
+}
+
+enum Placement {
+    Restore(Option<Point>),
+    Drop(PhysicalPosition<f64>, [f64; 2]),
+    Reset,
+}
+
+fn place(pet: &WebviewWindow, placement: Placement) -> tauri::Result<()> {
+    let monitor = match placement {
+        Placement::Drop(cursor, _) => pet.monitor_from_point(cursor.x, cursor.y)?,
+        Placement::Restore(Some(p)) => pet.monitor_from_point(p.x.into(), p.y.into())?,
+        _ => None,
     };
-    let saved = saved.filter(|_| monitor.is_some());
+    let on_screen = monitor.is_some();
     let Some(monitor) = monitor.or(pet.primary_monitor()?) else {
         return Ok(());
     };
     let area = monitor.work_area();
     let scale = monitor.scale_factor();
+    // Windows can still report the previous window DPI when the pointer crosses a seam.
+    // Resolve the grab offset and the canvas on the same destination monitor.
+    let saved = match placement {
+        Placement::Drop(cursor, offset) => Some(grab_position(cursor, offset, scale)),
+        Placement::Restore(point) if on_screen => point,
+        _ => None,
+    };
     let size = (SIZE * scale).round() as u32;
     let margin = (24.0 * scale).round() as i32;
     let x = fit(
@@ -552,7 +618,7 @@ fn place(pet: &WebviewWindow, saved: Option<Point>, remember: bool) -> tauri::Re
     );
     pet.set_position(canvas_origin(position, scale))?;
     pet.state::<Dock>().0.store(side, Ordering::Relaxed);
-    if remember {
+    if !matches!(placement, Placement::Restore(_)) {
         let dir = pet.app_handle().path().app_local_data_dir()?;
         fs::create_dir_all(&dir)?;
         fs::write(
@@ -588,7 +654,7 @@ fn create_pet(app: &AppHandle) -> tauri::Result<()> {
         .build()?;
     let show = || -> tauri::Result<()> {
         Layout::CAT.clip(pet.hwnd()?, pet.scale_factor()?)?;
-        place(&pet, saved, false)?;
+        place(&pet, Placement::Restore(saved))?;
         pet.show()
     };
     if let Err(error) = show() {
@@ -615,15 +681,12 @@ pub fn move_pet(window: WebviewWindow, offset: [f64; 2], finish: bool) -> Result
         return Err("close menu before dragging".into());
     }
     let cursor = window.cursor_position().map_err(|e| e.to_string())?;
-    let scale = window.scale_factor().map_err(|e| e.to_string())?;
-    let size = SIZE * scale;
-    let position = Point::new(
-        (cursor.x - offset[0] * size).round() as i32,
-        (cursor.y - offset[1] * size).round() as i32,
-    );
     if finish {
-        place(&window, Some(position), true).inspect(|_| reminder::refresh(window.app_handle()))
+        place(&window, Placement::Drop(cursor, offset))
+            .inspect(|_| reminder::refresh(window.app_handle()))
     } else {
+        let scale = window.scale_factor().map_err(|e| e.to_string())?;
+        let position = grab_position(cursor, offset, scale);
         window.state::<Dock>().0.store(0, Ordering::Relaxed);
         window.set_position(canvas_origin(position, scale))
     }
@@ -657,7 +720,7 @@ pub fn install(app: &AppHandle) {
                     // This window no longer resizes, so explicitly cancel pending menu transitions.
                     let _ = pet.eval("window.dispatchEvent(new Event('pet-reset'))");
                 }
-                let _ = place(&pet, None, true);
+                let _ = place(&pet, Placement::Reset);
                 reminder::refresh(app);
                 let _ = pet.show();
             }
@@ -723,10 +786,11 @@ async fn configure(
     let state = app.state::<Mutex<Shortcuts>>();
     let probe = if external_keys {
         let current = state.lock().unwrap().probe.clone();
-        Some(match current {
-            Some(probe) => probe,
-            None => Arc::new(Probe::start().await?),
-        })
+        // If UI Automation is unavailable, keep the pet but suppress external characters.
+        match current {
+            Some(probe) => Some(probe),
+            None => Probe::start().await.ok().map(Arc::new),
+        }
     } else {
         None
     };
@@ -815,7 +879,7 @@ pub async fn pet_gaze(
         let mut action = event;
         let mut check = None;
         if let Some((_, pid)) = target {
-            action = external_control(!changed, event);
+            action = external_control(!changed, event, &mut pet.modifiers_down);
             if pet.probe.is_some() && pet.editor.needs_check(changed, steady, action) {
                 check = pet.probe.clone().map(|probe| (probe, pid));
             }
@@ -942,6 +1006,25 @@ mod tests {
     }
 
     #[test]
+    fn modifiers_report_each_side_once_and_accept_short_taps() {
+        use Activity::*;
+        let mut down = [false; 4];
+        let codes = ["AltLeft", "AltRight", "ShiftLeft", "ShiftRight"];
+        for index in 0..4 {
+            let mut press = |value| {
+                modifier_feedback(
+                    &mut down,
+                    std::array::from_fn(|i| (codes[i], if i == index { value } else { 0 })),
+                )
+            };
+            assert_eq!(press(-1), Control(codes[index]));
+            assert_eq!(press(i16::MIN), Input);
+            assert_eq!(press(0), Input);
+            assert_eq!(press(1), Control(codes[index]));
+        }
+    }
+
+    #[test]
     fn controls_accept_a_single_press_or_short_tap_and_never_guess_a_chord() {
         use Activity::*;
         assert_eq!(
@@ -971,6 +1054,13 @@ mod tests {
         let feedback =
             |states: &[(&'static str, i16)]| editor_feedback(Focus::Same, Input, true, states);
         assert_eq!(feedback(&tap), Control("KeyA"));
+        let shift = Control("ShiftLeft");
+        assert_eq!(
+            editor_feedback(Focus::Same, shift, true, &tap),
+            Control("KeyA")
+        );
+        assert_eq!(editor_feedback(Focus::Unknown, shift, true, &tap), shift);
+        assert_eq!(editor_feedback(Focus::Same, shift, true, &[]), shift);
         assert_eq!(feedback(&[("KeyA", 1), ("KeyB", -1)]), Control("KeyB"));
         assert_eq!(feedback(&[("KeyA", -1), ("KeyB", -1)]), Input);
         assert_eq!(feedback(&[("Digit5", 1)]), Control("Digit5"));
@@ -1028,6 +1118,66 @@ mod tests {
         assert_eq!(dock(-151, -1920, 1920, 132, 1.5), (-151, 0));
         assert_eq!(dock(1808, 0, 1920, 88, 1.0), (1808, 0));
         assert_eq!(dock(0, 0, 100, 88, 1.0), (0, 0));
+    }
+
+    #[test]
+    fn drop_uses_the_destination_dpi_for_the_grab_point() {
+        for (x, scale) in [(-530.0, 3.0), (350.0, 1.25)] {
+            let cursor = PhysicalPosition::new(x, 680.0);
+            for offset in [[0.5, 0.5], [0.25, 0.75]] {
+                let origin = canvas_origin(grab_position(cursor, offset, scale), scale);
+                let [left, top, right, bottom] = Layout::CAT.rect(scale);
+                assert_eq!(
+                    origin.x + left + ((right - left) as f64 * offset[0]) as i32,
+                    x as i32
+                );
+                assert_eq!(
+                    origin.y + top + ((bottom - top) as f64 * offset[1]) as i32,
+                    680
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shared_edge_keeps_the_cat_and_menu_on_the_selected_monitor() {
+        // Two adjacent work areas meet at x=0. Snap and restore in physical pixels.
+        for (left_scale, right_scale) in [(1.0, 1.25), (1.5, 1.0), (1.25, 2.25), (3.0, 1.25)] {
+            for (start, width, scale, side) in
+                [(-1920, 1920, left_scale, 1), (0, 2560, right_scale, -1)]
+            {
+                let size = (SIZE * scale).round() as u32;
+                let edge = if side == 1 { -(size as i32) } else { 0 };
+                let snap = (12.0 * scale).round() as i32;
+                let inward = |distance| edge - i32::from(side) * distance;
+                for x in [inward(-1), edge, inward(snap), inward(snap + 1)] {
+                    let placed = dock(
+                        fit(start, width, size, Some(x), 0),
+                        start,
+                        width,
+                        size,
+                        scale,
+                    );
+                    if x == inward(snap + 1) {
+                        assert_eq!(placed, (x, 0));
+                    } else {
+                        assert_eq!(placed, (edge, side));
+                    }
+                    assert_eq!(dock(placed.0, start, width, size, scale), placed);
+                    let origin = canvas_origin(Point::new(placed.0, 240), scale);
+                    let menu = Layout::menu(
+                        origin,
+                        Point::new(start, 0),
+                        PhysicalSize::new(width, 1080),
+                        scale,
+                    );
+                    let [left, _, right, _] = menu.rect(scale);
+                    let [cat_left, _, cat_right, _] = Layout::CAT.rect(scale);
+                    assert!(origin.x + left >= start && origin.x + right <= start + width as i32);
+                    assert!(left <= cat_left && right >= cat_right);
+                }
+            }
+        }
     }
 
     #[test]

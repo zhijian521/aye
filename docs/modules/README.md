@@ -26,6 +26,7 @@
 | [工程开发](agent.md#工程开发) · [引擎](agent.md#引擎与桥接) · [供应商](agent.md#供应商与凭据) | `agent.project`、`agent.permission`、`agent.engine`、`agent.provider` | 目录边界、审批失效、[安装与分发](agent-distribution.md)与站点切换，另查 [Windows 验收](agent.md#windows-专项验证) |
 | [自建团队](agent.md#自建团队) | `agent.teams` | 成员模型、派工、审批、返工、并行工作树、[后台与恢复](agent.md#团队后台任务)和本机空间隔离 |
 | [梦幻助手分项入口](fantasy.md#页面与验证) · [角色数据](fantasy-character-data.md) | `fantasy.characters`、`fantasy.goals`、`fantasy.earnings` | 档案、分账、计时、备份与恢复 |
+| [梦幻助手同步](fantasy.md#工作区与同步) · [备份与恢复](fantasy.md#本机数据与备份) | `fantasy.sync`、`fantasy.backup` | 资料带入、账号切换、冲突处理、计时接管与恢复点 |
 | [窗口识别与跨页提醒](fantasy.md#窗口识别与跨页提醒) | `fantasy.alarm`、`fantasy.recognition`、`fantasy.ocr` | 截图、OCR 和语音需另做 Windows 实测 |
 
 ## 设置与公共能力

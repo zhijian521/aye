@@ -1,11 +1,23 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, shallowRef } from 'vue'
+import { onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import type { PetNoticeResponse, PetNoticeView } from '../../desktop/pet'
 import { petWindow } from '../../desktop/pet'
-import { AlarmClockIcon, CloseIcon } from '../../ui/icons'
+import {
+    AgentIcon,
+    AlarmClockIcon,
+    ArrowUpRightIcon,
+    ChecklistIcon,
+    CloseIcon,
+    EyeIcon,
+    TargetIcon,
+} from '../../ui/icons'
 
 const { cat } = defineProps<{ cat: HTMLButtonElement }>()
 const view = shallowRef<PetNoticeView>()
+watch(view, (next) => {
+    if (next?.[0].kind) cat.dataset.notice = next[0].kind
+    else delete cat.dataset.notice
+})
 let generation = 0
 let sending = false
 async function refresh() {
@@ -24,6 +36,7 @@ async function respond(action: PetNoticeResponse['action']) {
     const focused = document.activeElement?.closest('#pet-notice')
     try {
         await petWindow.reminder({ token, action })
+        if (action === 'open') await petWindow.open()
         if (view.value?.[0].token === token) view.value = undefined
         if (focused && document.hasFocus()) cat.focus({ preventScroll: true })
     } catch {
@@ -65,15 +78,34 @@ onUnmounted(() => {
     >
         <div class="speech">
             <div role="status">
-                <span class="time"><AlarmClockIcon />{{ view[0].time }}</span>
-                <div class="subject" :title="view[0].title">{{ view[0].title }}</div>
+                <span class="time">
+                    <ChecklistIcon v-if="view[0].kind === 'task'" />
+                    <TargetIcon v-else-if="view[0].kind === 'habit'" />
+                    <AgentIcon v-else-if="view[0].kind === 'approval'" />
+                    <EyeIcon v-else-if="view[0].kind === 'break'" />
+                    <AlarmClockIcon v-else />
+                    {{ view[0].time }}
+                </span>
+                <button
+                    v-if="view[0].kind === 'task' || view[0].kind === 'habit'"
+                    class="subject"
+                    :title="view[0].title"
+                    @click="respond('open')"
+                >
+                    <span>{{ view[0].title }}</span><ArrowUpRightIcon />
+                </button>
+                <div v-else class="subject" :title="view[0].title">{{ view[0].title }}</div>
             </div>
             <button class="close" :aria-label="view[0].close" @click="respond('dismiss')"><CloseIcon /></button>
             <div class="actions">
                 <button @click="respond(view[0].later ? 'later' : 'dismiss')">
                     {{ view[0].later || view[0].close }}
                 </button>
-                <button v-if="view[0].complete" class="primary" @click="respond('complete')">
+                <button
+                    v-if="view[0].complete"
+                    class="primary"
+                    @click="respond(view[0].kind === 'approval' ? 'open' : 'complete')"
+                >
                     {{ view[0].complete }}
                 </button>
             </div>
@@ -162,6 +194,25 @@ button {
 }
 button:hover {
     box-shadow: inset 0 0 0 1px var(--zj-muted);
+}
+button.subject {
+    width: 100%;
+    padding: 0;
+    justify-content: flex-start;
+    background: transparent;
+    box-shadow: none;
+}
+.subject span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+button.subject svg {
+    flex: none;
+    color: var(--zj-muted);
+}
+button.subject:hover,
+button.subject:hover svg {
+    color: var(--zj-button-primary-surface);
 }
 button:focus-visible {
     outline: 2px solid var(--zj-ink);

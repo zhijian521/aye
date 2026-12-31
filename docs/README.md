@@ -12,6 +12,7 @@
 | 保存数据、同步或恢复 | [数据归属与权限](standards/architecture.md#数据归属与权限) · [本机优先规范](standards/local-first.md) · [多设备同步](standards/synchronization.md) · [新增模块与功能](standards/local-first.md#新增模块与功能) |
 | 改登录、服务端或接口 | [账号与会话](modules/workbench.md#账号) · [服务端接口](../server/README.md#接口约定) · [权限与持久化验证](../server/README.md#开发与验证) |
 | 改 Agent | [对话与工作台](modules/agent.md) · [工程开发](modules/agent.md#工程开发) · [自建团队](modules/agent.md#自建团队) · [供应商](modules/agent.md#供应商与凭据) |
+| 改梦幻助手 | [页面与验证](modules/fantasy.md#页面与验证) · [工作区与同步](modules/fantasy.md#工作区与同步) · [本机数据与备份](modules/fantasy.md#本机数据与备份) |
 
 ## 样式与交互
 
@@ -27,13 +28,6 @@
 - 日常改动按[验证等级](standards/development.md#任务类型与验证等级)选择范围，交付前对照[质量门禁](standards/development.md#质量门禁)和[审查清单](standards/review.md#审查清单)。
 - 桌面发布查 [Windows 构建与冒烟](standards/development.md#windows-构建与冒烟)、[OCR 资源](../app/tools/chat-ocr/README.md)、[发布约定](standards/development.md#发布约定)和[变更记录](CHANGELOG.md)。服务端按[独立部署指南](../server/README.md#宝塔部署与升级)升级。
 - Agent 另查[引擎与桌面联测](modules/agent-distribution.md#桌面验收构建)、[正式分发验收](modules/agent-distribution.md#发布前待验收)和[Windows Sandbox 验收](modules/agent-distribution.md#windows-sandbox-待验收)。
-
-## 在研计划
-
-| 功能 | 当前实现 | 后续任务与验收 |
-| --- | --- | --- |
-| 梦幻助手 | [页面、识别与账本](modules/fantasy.md) | [梦幻助手计划](plans/fantasy.md) · [多设备同步](plans/fantasy-sync.md) |
-| 桌面宠物 | [交互与窗口规范](modules/workbench.md#桌面宠物) | [实机验收、应用联动与养成](plans/desktop-pet.md) |
 
 ## 新文档放在哪里
 

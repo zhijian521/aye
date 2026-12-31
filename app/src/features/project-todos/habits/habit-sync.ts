@@ -25,6 +25,7 @@ export function createHabitSync(
 ) {
     configureHabitStorage(workspace)
     const habits = shallowRef<Habit[]>(empty)
+    const recorded = shallowRef<{ id: string }>()
     const state = ref<State>('local')
     const error = ref('')
     const loading = ref(true)
@@ -167,7 +168,9 @@ export function createHabitSync(
             throw new Error(t('habits.currentUnavailable'))
         const updated = await changeHabit(command, owner, allowed)
         if (!isCurrent()) throw new Error(t('habits.accountChanged'))
+        const changed = updated.version > version
         publish(updated)
+        if (changed && !updated.conflict && command.type === 'record') recorded.value = { id: command.id }
         if (!updated.conflict && current) {
             dirty.value = true
             void refresh(true)
@@ -231,6 +234,7 @@ export function createHabitSync(
 
     return {
         session,
+        recorded,
         habits: shallowReadonly(habits),
         state: readonly(state),
         error: readonly(error),

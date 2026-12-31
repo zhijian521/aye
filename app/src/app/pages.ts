@@ -1,4 +1,5 @@
 import { workbenchTools } from './workbench-tools'
+import { usePetLinks } from './pet-links'
 import { landingPage, preference } from '../features/fantasy-assistant/preferences'
 import ReminderSummary from '../features/reminders/ReminderSummary.vue'
 import { createReminders } from '../features/reminders/reminders'
@@ -27,7 +28,7 @@ import { ConversationIcon, AssistantIcon } from '../features/agent/workspace-ico
 import AgentSectionActions from '../features/agent/AgentSectionActions.vue'
 import ChatSessionLinks from '../features/agent/ChatSessionLinks.vue'
 import { createProjectDirectory, projectDirectoryLabel } from '../features/agent/project-directory'
-import { createProjectWork } from '../features/agent/project-work'
+import { activeWork, createProjectWork } from '../features/agent/project-work'
 import ProjectSessionLinks from '../features/agent/ProjectSessionLinks.vue'
 import { createTeamActivity } from '../features/agent/team-activity'
 import type { AdminView, Destination } from '../features/account/admin/admin-api'
@@ -537,12 +538,17 @@ export function createWorkspacePages({
     const projectDirectory = desktop
         ? createProjectDirectory(desktopAgentProjects, agentAccount, account.sessionId, agentVisible, developmentActive)
         : undefined
+    const followWork = ref(false)
     const projectWork = desktop
         ? createProjectWork(
               desktopAgentProjects,
               agentAccount,
               account.sessionId,
-              computed(() => agentVisible.value && (activeChat.value?.state.libraryOpen || inAgent.value)),
+              computed(
+                  () =>
+                      followWork.value ||
+                      (agentVisible.value && (activeChat.value?.state.libraryOpen || inAgent.value)),
+              ),
           )
         : undefined
     // 跨页悬停只读本机标题。进入 Agent 后由正式页面管理供应商和消息详情。
@@ -588,6 +594,11 @@ export function createWorkspacePages({
         projectWork?.selectFromSidebar(taskId)
     }
 
+    function showProjectTask(taskId: string, projectId: string) {
+        enterAgent(agentDevelopment.id)
+        openProjectTask(taskId, projectId)
+        if (projectDirectory && !projectDirectory.catalog.value.projects.length) void projectDirectory.load(projectId)
+    }
     const teamActivity = projectWork
         ? createTeamActivity(
               desktopAgentProjects,
@@ -595,12 +606,7 @@ export function createWorkspacePages({
               account.sessionId,
               developmentActive,
               projectWork,
-              (taskId, projectId) => {
-                  enterAgent(agentDevelopment.id)
-                  openProjectTask(taskId, projectId)
-                  if (projectDirectory && !projectDirectory.catalog.value.projects.length)
-                      void projectDirectory.load(projectId)
-              },
+              showProjectTask,
           )
         : undefined
 
@@ -1785,7 +1791,51 @@ export function createWorkspacePages({
         return page.available?.() ?? true
     }
 
+    const links =
+        pet && chat && assistant && projectWork && teamActivity
+            ? usePetLinks({
+                  active: pet.enabled,
+                  chat,
+                  assistant,
+                  projects: projectWork,
+                  team: teamActivity,
+                  scope: computed(() =>
+                      JSON.stringify([
+                          account.sessionId.value,
+                          account.serviceOrigin.value,
+                          account.user.value?.id,
+                          workspace?.current.value?.lease,
+                      ]),
+                  ),
+                  completed: projectSync.desktopBoard?.completed,
+                  recorded: habitSync.recorded,
+                  remindersOn: computed(() => reminders.prefs.value.enabled),
+                  openItem(item) {
+                      const source = item.source
+                      if (!source) return
+                      if (source.kind === 'habit') {
+                          if (habitSync.habits.value.some((h) => h.id === source.id)) openPlan(source.id)
+                          return
+                      }
+                      const project = homeTasks.visibleProjects.value.find(
+                          (p) => !p.archived && p.tasks.some((task) => task.id === source.id),
+                      )
+                      if (project) launcher.value.openTask({ projectId: project.id, taskId: source.id })
+                  },
+                  openChat: (id) => openConversation(agentAssistant.id, 'select', id),
+                  openProject: showProjectTask,
+              })
+            : undefined
+    if (links && projectWork)
+        watch(
+            () => links.active.value && projectWork.sessions.value.some((row) => activeWork(row.status)),
+            (value) => {
+                followWork.value = value
+            },
+            { immediate: true },
+        )
     const petActions = pet && {
+        links,
         enabled: pet.enabled,
         async note(title: string, body: string) {
             const session = account.sessionId.value

@@ -107,7 +107,8 @@ fn restore(db: &Connection, space: &str, id: &str, now: &str) -> Result<Value> {
 }
 
 fn list(db: &Connection, space: &str, q: &Value) -> Result<Value> {
-    let page = number(&q["page"])?;
+    const PAGE_SIZE: i64 = 25;
+    let requested_page = number(&q["page"])?;
     let term = text(&q["search"])?.trim();
     let project = q["projectId"].as_str();
     let month = q["month"].as_str();
@@ -116,54 +117,69 @@ fn list(db: &Connection, space: &str, q: &Value) -> Result<Value> {
     {
         return Err(Error::Invalid);
     }
-    let mut filter = "space=? AND restored IS NULL".to_owned();
-    let mut args: Vec<rusqlite::types::Value> = vec![space.to_string().into()];
-    if let Some(id) = project {
-        filter.push_str(" AND project=?");
-        args.push(id.to_owned().into());
+    let mut filter = "space=?1 AND restored IS NULL".to_owned();
+    if project.is_some() {
+        filter.push_str(" AND project=?2");
     }
-    if let Some(ym) = month {
-        filter.push_str(" AND completed BETWEEN ? AND ?");
-        args.push(format!("{ym}-01").into());
-        args.push(format!("{ym}-31").into());
+    if month.is_some() {
+        filter.push_str(" AND completed BETWEEN (?3 || '-01') AND (?3 || '-31')");
     }
-    // History is ordered by completion, not disk location. Scan rows sequentially for
-    // substring search to avoid random reads through the completion index.
-    let source = if term.is_empty() || project.is_some() || month.is_some() {
-        "archives"
+
+    // Only keyword searches need a temporary set. Match each record once,
+    // keeping just row IDs. The outer query can still use the paging indexes.
+    let (hits, membership) = if term.is_empty() {
+        (
+            format!("NOT MATERIALIZED (SELECT rowid FROM archives WHERE {filter})"),
+            "",
+        )
     } else {
-        "archives NOT INDEXED"
-    };
-    if !term.is_empty() {
-        if term.bytes().any(|b| b.is_ascii_alphabetic()) {
-            filter.push_str(" AND (instr(lower(title),lower(?)) OR instr(lower(description),lower(?)) OR instr(lower(project_title),lower(?)))");
+        let source = if project.is_some() || month.is_some() {
+            "archives"
         } else {
-            filter.push_str(
-                " AND (instr(title,?) OR instr(description,?) OR instr(project_title,?))",
-            );
-        }
-        for _ in 0..3 {
-            args.push(term.to_string().into())
-        }
-    }
-    let total: i64 = db.query_row(
-        &format!("SELECT count(*) FROM {source} WHERE {filter}"),
-        rusqlite::params_from_iter(&args),
-        |r| r.get(0),
-    )?;
-    let page = page.min((total - 1).max(0) / 25);
-    args.push((page * 25).into());
+            "archives NOT INDEXED"
+        };
+        let matches = if term.bytes().any(|b| b.is_ascii_alphabetic()) {
+            "instr(lower(title),lower(?4)) OR instr(lower(description),lower(?4)) OR instr(lower(project_title),lower(?4))"
+        } else {
+            "instr(title,?4) OR instr(description,?4) OR instr(project_title,?4)"
+        };
+        (
+            format!("MATERIALIZED (SELECT rowid FROM {source} WHERE {filter} AND ({matches}))"),
+            "AND rowid IN hits",
+        )
+    };
     let mut stmt = db.prepare(&format!(
-        "SELECT id,project,project_title,title,completed,archived FROM {source} WHERE {filter}
-      ORDER BY completed DESC,archived DESC,id LIMIT 25 OFFSET ?"
+        "WITH hits AS {hits},
+              tally AS MATERIALIZED (
+                SELECT count(*) AS n, min(?5, (count(*)-1)/{PAGE_SIZE}) AS page FROM hits
+              )
+         SELECT id,project,project_title,title,completed,archived,
+                (SELECT n FROM tally),(SELECT page FROM tally)
+         FROM archives WHERE {filter} {membership}
+         ORDER BY completed DESC,archived DESC,id
+         LIMIT (SELECT min({PAGE_SIZE},n) FROM tally) OFFSET (SELECT page*{PAGE_SIZE} FROM tally)"
     ))?;
-    let items=stmt.query_map(rusqlite::params_from_iter(&args),|r|{
-        let mut item=json!({"id":r.get::<_,String>(0)?,"projectId":r.get::<_,String>(1)?,"projectTitle":r.get::<_,String>(2)?,
-          "title":r.get::<_,String>(3)?,"archivedAt":r.get::<_,String>(5)?});
-        if let Some(day)=r.get::<_,Option<String>>(4)?{item["completedOn"]=json!(day)}
-        Ok(item)
-    })?.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(json!({"page":page,"pageSize":25,"total":total,"items":items}))
+    let mut rows = stmt.query(params![space, project, month, term, requested_page])?;
+    let (mut total, mut page) = (0i64, 0i64);
+    let mut items = Vec::new();
+    while let Some(row) = rows.next()? {
+        if items.is_empty() {
+            total = row.get(6)?;
+            page = row.get(7)?;
+        }
+        let mut item = json!({
+            "id": row.get::<_, String>(0)?,
+            "projectId": row.get::<_, String>(1)?,
+            "projectTitle": row.get::<_, String>(2)?,
+            "title": row.get::<_, String>(3)?,
+            "archivedAt": row.get::<_, String>(5)?,
+        });
+        if let Some(day) = row.get::<_, Option<String>>(4)? {
+            item["completedOn"] = json!(day);
+        }
+        items.push(item);
+    }
+    Ok(json!({"page":page,"pageSize":PAGE_SIZE,"total":total,"items":items}))
 }
 
 fn stats(db: &Connection, space: &str) -> Result<Value> {

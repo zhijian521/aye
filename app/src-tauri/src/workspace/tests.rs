@@ -801,6 +801,69 @@ fn modules_reject_duplicate_creation_and_validate_backups_before_publishing() {
 }
 
 #[test]
+fn archive_search_preserves_scope_literal_matches_and_page_order() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let lease = local(&mut db);
+    db.execute_batch(
+        "INSERT INTO spaces(id,label) VALUES('other','');
+         WITH RECURSIVE n(i) AS (VALUES(50) UNION ALL SELECT i-1 FROM n WHERE i>1)
+         INSERT INTO archives
+         SELECT 'guest',printf('%02d',i),'p',printf('%02d',i),'项目 Alpha','周报'||i,'记录',
+                '2026-01-01','2026-02-01',NULL,'{}' FROM n;
+         INSERT INTO archives VALUES
+         ('guest','a','p','a','项目 Alpha','周报','A%_B','2026-01-01','2026-02-02',NULL,'{}'),
+         ('guest','b','q','b','项目 Beta','周报','a12b','2026-02-01','2026-02-01',NULL,'{}'),
+         ('guest','c','q','c','项目 Beta','其他','周报',NULL,'2026-03-01',NULL,'{}'),
+         ('guest','d','p','d','项目 Alpha','周报','A%_B','2026-01-02','2026-02-01','2026-03-01','{}'),
+         ('other','a','p','a','项目 Alpha','周报','A%_B','2026-01-02','2026-02-01',NULL,'{}');",
+    )
+    .unwrap();
+    let mut list = |query: Value| {
+        execute(
+            &mut db,
+            &json!({"op":"history","lease":lease,"query":query}),
+            None,
+        )
+        .unwrap()
+    };
+    for page in [0, 1, 2, 9007199254740991_i64] {
+        let result = list(json!({"search":"  周报 ","page":page}));
+        assert_eq!(result, list(json!({"search":" ", "page":page})));
+        assert_eq!(result["total"], 53);
+        assert_eq!(result["page"], page.min(2));
+        let items = result["items"].as_array().unwrap();
+        assert_eq!(items.len(), if page < 2 { 25 } else { 3 });
+        match page {
+            0 => {
+                assert_eq!(items[0]["id"], "b");
+                assert_eq!(items[1]["id"], "a");
+                assert_eq!(items[24]["id"], "23");
+            }
+            1 => {
+                assert_eq!(items[0]["id"], "24");
+                assert_eq!(items[24]["id"], "48");
+            }
+            _ => {
+                assert_eq!(items[0]["id"], "49");
+                assert_eq!(items[2]["id"], "c");
+                assert!(items[2].get("completedOn").is_none());
+            }
+        }
+    }
+    let literal = list(json!({"search":"a%_b","page":0}));
+    assert_eq!(literal["total"], 1);
+    assert_eq!(literal["items"][0]["id"], "a");
+    let exact = list(json!({"search":"记录","page":2,"projectId":"p"}));
+    assert_eq!(exact["page"], 1);
+    assert_eq!(exact["items"].as_array().unwrap().len(), 25);
+    let month = list(json!({"search":"项目 bETA","page":0,"month":"2026-02"}));
+    assert_eq!(month["total"], 1);
+    assert_eq!(month["items"][0]["id"], "b");
+    let empty = list(json!({"search":"周报","page":4,"projectId":"q","month":"2026-01"}));
+    assert_eq!(empty, json!({"page":0,"pageSize":25,"total":0,"items":[]}));
+}
+
+#[test]
 #[ignore = "manual release measurement with 100,000 archive records"]
 fn archive_load_profile() {
     use std::time::Instant;
@@ -823,18 +886,22 @@ fn archive_load_profile() {
     let at = Instant::now();
     assert_eq!(execute(&mut db, &page, None).unwrap()["total"], 100000);
     eprintln!("cold {:?}", at.elapsed());
-    for (name, request, count) in [
-        ("write", json!({"op":"save","lease":lease}), 100),
-        ("page", page, 100),
-        (
-            "search",
-            json!({"op":"history","lease":lease,"query":{"page":1,"search":"中文检索"}}),
-            20,
-        ),
-        ("stats", json!({"op":"stats","lease":lease}), 20),
+    let search = |page, term: &str| json!({"op":"history","lease":lease,"query":{"page":page,"search":term}});
+    let mut filtered = search(0, "历史");
+    filtered["query"]["projectId"] = json!(format!("{:036}", 0));
+    filtered["query"]["month"] = json!("2024-12");
+    for (name, request, count, expected) in [
+        ("write", json!({"op":"save","lease":lease}), 100, None),
+        ("page", page, 100, Some((100000, 0))),
+        ("search", search(1, "中文检索"), 20, Some((1000, 1))),
+        ("miss", search(1, "不存在"), 20, Some((0, 0))),
+        ("all", search(0, "历史"), 20, Some((100000, 0))),
+        ("last", search(99999, "历史"), 20, Some((100000, 3999))),
+        ("filtered", filtered, 20, Some((429, 0))),
+        ("stats", json!({"op":"stats","lease":lease}), 20, None),
     ] {
         let mut times = vec![];
-        for i in 0..count {
+        for i in 0..count + 2 {
             let now = Instant::now();
             let mut req = request.clone();
             if name == "write" {
@@ -845,11 +912,25 @@ fn archive_load_profile() {
                 req["board"] = value;
                 req["operation"] = json!(uuid());
             }
-            execute(&mut db, &req, None).unwrap();
-            times.push(now.elapsed());
+            let result = execute(&mut db, &req, None).unwrap();
+            if i >= 2 {
+                times.push(now.elapsed());
+            }
+            if let Some((total, page)) = expected {
+                assert_eq!(result["total"], total, "{name}");
+                assert_eq!(result["page"], page, "{name}");
+                assert_eq!(
+                    result["items"].as_array().unwrap().len(),
+                    (total - page * 25).min(25) as usize
+                );
+            }
         }
         times.sort();
-        eprintln!("{} p95 {:?}", name, times[count * 95 / 100 - 1]);
+        let median = (times[count / 2 - 1] + times[count / 2]) / 2;
+        eprintln!(
+            "{name} median {median:?} p95 {:?}",
+            times[count * 95 / 100 - 1]
+        );
     }
 }
 

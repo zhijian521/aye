@@ -232,6 +232,52 @@
                 "http": 409,
                 "message": "任务已存在，无需恢复。"
             }
+        },
+        {
+            "name": "keep the original date on repeated completion",
+            "revision": 11,
+            "command": {
+                "type": "task.complete",
+                "projectId": "00000000-0000-4000-8000-000000000011",
+                "id": "00000000-0000-4000-8000-000000000022",
+                "completed": true,
+                "completedOn": "2026-12-08"
+            },
+            "nextRevision": 11
+        },
+        {
+            "name": "reopen without changing the due date",
+            "revision": 11,
+            "command": {
+                "type": "task.complete",
+                "projectId": "00000000-0000-4000-8000-000000000011",
+                "id": "00000000-0000-4000-8000-000000000022",
+                "completed": false
+            },
+            "nextRevision": 12
+        },
+        {
+            "name": "ignore a repeated reopen",
+            "revision": 12,
+            "command": {
+                "type": "task.complete",
+                "projectId": "00000000-0000-4000-8000-000000000011",
+                "id": "00000000-0000-4000-8000-000000000022",
+                "completed": false
+            },
+            "nextRevision": 12
+        },
+        {
+            "name": "complete again on a new local day",
+            "revision": 12,
+            "command": {
+                "type": "task.complete",
+                "projectId": "00000000-0000-4000-8000-000000000011",
+                "id": "00000000-0000-4000-8000-000000000022",
+                "completed": true,
+                "completedOn": "2026-12-09"
+            },
+            "nextRevision": 13
         }
     ],
     "finalProjects": [
@@ -253,7 +299,7 @@
                     "description": "",
                     "dueDate": null,
                     "completed": true,
-                    "completedOn": "2026-12-07"
+                    "completedOn": "2026-12-09"
                 }
             ]
         },

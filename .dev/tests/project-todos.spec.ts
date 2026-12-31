@@ -2894,6 +2894,7 @@ for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate
                 projects: [{ id: projectId, title: '收件箱', archived: false, tasks: [task] }],
             }
             const disconnected = outcome === 'disconnected'
+            await page.clock.setFixedTime(new Date(2026, 11, 31, 23, 59, 50))
             let failedWrite = false
             let recovered = false
             const writes: ProjectTodoCommand['type'][] = []
@@ -2941,6 +2942,7 @@ for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate
 
             recovered = true
             // Reloading forces a fresh cloud/local reconciliation without relying on polling intervals.
+            await page.clock.setFixedTime(new Date(2027, 0, 1, 0, 0, 10))
             await page.reload()
             await signInForSync(page)
             await openInbox()
@@ -2948,6 +2950,7 @@ for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate
             else await expect(pending).not.toBeChecked()
             expect(writes).toEqual(disconnected ? ['task.complete', 'board.replace'] : ['task.complete'])
             expect(cloud.projects[0].tasks[0].completed).toBe(disconnected)
+            expect(cloud.projects[0].tasks[0].completedOn).toBe(disconnected ? '2026-12-31' : undefined)
         },
     )
 }

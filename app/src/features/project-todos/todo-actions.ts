@@ -2,7 +2,8 @@ import type { ProjectBoard, ProjectTodoCommand } from '../../contracts/project-t
 import type { WorkItem, ToolCall } from '../../contracts/workbench-tools'
 import type { Space } from '../../shared/workspace'
 import type { ProjectTodosSync } from './project-todos-sync'
-import { inboxProjectId, projectDisplayName, editTaskCommand, localDate } from './task-planning'
+import { withCompletionDate } from './local-project-todos'
+import { inboxProjectId, projectDisplayName, editTaskCommand } from './task-planning'
 import { validDate } from './todo-queries'
 
 function checkDate(value: unknown) {
@@ -15,7 +16,12 @@ function row(kind: WorkItem['kind'], projectId: string, id: string, title: strin
     return { kind, projectId, id, title, date, operation: crypto.randomUUID(), included: true, status: 'preview' }
 }
 
-export async function prepareTodoActions(sync: ProjectTodosSync, space: Space, call: ToolCall, valid: () => boolean) {
+export async function prepareTodoActions(
+    sync: Pick<ProjectTodosSync, 'workspace' | 'desktopBoard'>,
+    space: Space,
+    call: ToolCall,
+    valid: () => boolean,
+) {
     const { workspace, desktopBoard } = sync
     if (!workspace || !desktopBoard || !valid()) throw new Error()
     const board = await workspace.run<ProjectBoard>('board', {}, space)
@@ -56,13 +62,10 @@ export async function prepareTodoActions(sync: ProjectTodosSync, space: Space, c
         const projectId = project.id
         if (name === 'complete_task') {
             items = [row('complete', projectId, task.id, task.title, task.dueDate ?? '')]
-            command = () => ({
-                type: 'task.complete',
-                id: task.id,
-                projectId,
-                completed: true,
-                completedOn: localDate(),
-            })
+            // 审批可能跨日。首次提交时确定日期，重试沿用同一操作的内容。
+            let completion: ProjectTodoCommand | undefined
+            command = () =>
+                (completion ??= withCompletionDate({ type: 'task.complete', id: task.id, projectId, completed: true }))
         } else if (name === 'reschedule_task') {
             items = [row('reschedule', projectId, task.id, task.title, checkDate(args.dueDate))]
             command = (item) => editTaskCommand(projectId, task, item.date || null)
@@ -80,7 +83,15 @@ export async function prepareTodoActions(sync: ProjectTodosSync, space: Space, c
             throw new Error()
         const change = command(item)
         try {
-            const result = await desktopBoard!.saveInSpace(space, revision, change, item.operation, valid)
+            // 单条完成复用审批快照。原生事务核对租约和版本，冲突时再读清单。
+            const result = await desktopBoard!.saveInSpace(
+                space,
+                revision,
+                change,
+                item.operation,
+                valid,
+                change.type === 'task.complete' ? { base: board } : undefined,
+            )
             if (result.status === 'conflict') {
                 item.status = 'conflict'
                 return
@@ -89,16 +100,16 @@ export async function prepareTodoActions(sync: ProjectTodosSync, space: Space, c
             revision = result.board.revision
             item.status = changed && space.owner && space.settings.todos ? 'pending' : 'saved'
         } catch {
-            if (!valid()) {
+            const fresh = valid() ? await workspace!.run<ProjectBoard>('board', {}, space) : undefined
+            if (!fresh || !valid()) {
                 item.status = 'uncertain'
                 return
             }
-            const fresh = await workspace!.run<ProjectBoard>('board', {}, space)
             const task = fresh.projects.find((p) => p.id === item.projectId)?.tasks.find((t) => t.id === item.id)
             const saved =
                 task &&
-                (item.kind === 'complete'
-                    ? task.completed
+                (change.type === 'task.complete'
+                    ? fresh.revision === revision + 1 && task.completed && task.completedOn === change.completedOn
                     : task.title === item.title.trim() && task.dueDate === (item.date || null))
             if (saved) {
                 workspace!.changed.value++

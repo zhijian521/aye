@@ -155,7 +155,7 @@
 - 入口 · [app/src/features/project-todos/desktop-board.ts](../../app/src/features/project-todos/desktop-board.ts) · [app/src/features/project-todos/local-project-todos.ts](../../app/src/features/project-todos/local-project-todos.ts) · [app/src/features/project-todos/local-todo-storage.ts](../../app/src/features/project-todos/local-todo-storage.ts) · [app/src/features/project-todos/project-todos-sync.ts](../../app/src/features/project-todos/project-todos-sync.ts) · [app/src/features/project-todos/transfer.ts](../../app/src/features/project-todos/transfer.ts)
 - 快测 · `@todos.sync`
 - 指定模块验证 · `web:calendar`、`web:todos`、`web:home-tasks`、`web:habits`
-- 关联模块 · calendar、home-tasks、habits、account.sync
+- 关联模块 · calendar、home-tasks、habits、account.sync、reminders、agent.assistant、todos.archive
 - 核对离线写入、重启、导出、冲突与账号切换。
 
 ## calendar · 个人日历

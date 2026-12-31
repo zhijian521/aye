@@ -80,7 +80,7 @@ export const moduleCatalog = [
     files: ['todo-archive'], consumers: ['calendar'],
   }),
   todos('todos.sync', '待办存储与同步', ['desktop-board.ts', 'local-project-todos.ts', 'local-todo-storage.ts', 'project-todos-sync.ts', 'transfer.ts'], '核对离线写入、重启、导出、冲突与账号切换。', {
-    level: 4, docs: ['docs/standards/local-first.md'], consumers: ['calendar', 'home-tasks', 'habits', 'account.sync'],
+    level: 4, docs: ['docs/standards/local-first.md'], consumers: ['calendar', 'home-tasks', 'habits', 'account.sync', 'reminders', 'agent.assistant', 'todos.archive'],
     checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits'],
   }),
   calendar('calendar', '个人日历', [''], '日期计算联测清单规划和首页。', { files: ['calendar'], consumers: ['todos', 'home-tasks'] }),

@@ -484,7 +484,12 @@ test('expands shared task and note data to the consumers and both sides of the A
         assert.equal(shared.server || shared.windows, false, path)
     }
 
-    assert.ok(selectChecks(['app/src/features/project-todos/desktop-board.ts']).web.includes('account.sync'))
+    for (const file of ['desktop-board.ts', 'local-project-todos.ts']) {
+        const shared = selectChecks([`app/src/features/project-todos/${file}`])
+        for (const consumer of ['account.sync', 'agent.assistant', 'reminders', 'todos.archive'])
+            assert.ok(shared.web.includes(consumer), file)
+        assert.ok(shared.windows && shared.logic.includes('todos'), file)
+    }
     assert.deepEqual(selectChecks(['.dev/tests/workbench-home.spec.ts']).web, ['home'])
     assert.deepEqual(selectChecks(['.dev/tests/home-notes.spec.ts']).web, ['home-notes'])
     assert.deepEqual(selectChecks(['.dev/tests/home-sync.spec.ts']).web, ['account.service'])

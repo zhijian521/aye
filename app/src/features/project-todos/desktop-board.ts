@@ -76,12 +76,12 @@ export function createDesktopBoard(workspace: Workspace) {
         valid: () => boolean,
         view?: { base: ProjectBoard; preview?: (projects: ProjectBoard['projects']) => void },
     ): ReturnType<ProjectTodosApi['save']> {
+        const change = withCompletionDate(command)
         const board =
             view && command.type === 'task.complete'
                 ? copyForCompletion(view.base, command)
                 : await workspace.run<ProjectBoard>('board', {}, space)
         const previous = board.revision
-        const change = withCompletionDate(command)
         const result = saveLocalProjectBoard(board, revision, change, false)
         if (!valid() || space !== workspace.current.value) throw new Error(t('todos.sessionChanged'))
         if (previous === board.revision) return result

@@ -26,6 +26,7 @@ import {
     readLocalProjectBoard,
     recordProjectUpload,
     saveOwnedProjectCommand,
+    withCompletionDate,
 } from './local-project-todos'
 import type { LocalProjectBoard } from './local-project-todos'
 import { taskPlanContent } from './task-planning'
@@ -529,6 +530,7 @@ export function createProjectTodosSync(
             if (writing.value) throw new Error(t('common.operationPending'))
             writingConnection.value = current
             try {
+                command = withCompletionDate(command)
                 if (command.type === 'task.create' || snapshot.local) {
                     if (revision !== snapshot.cloud.revision)
                         return { status: 'conflict', board: visibleBoard(snapshot) }

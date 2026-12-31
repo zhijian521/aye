@@ -5301,6 +5301,31 @@ test(
 )
 
 test(
+    'workbench keeps the approved completion date when retrying after midnight',
+    { tag: ['@agent.assistant', '@todos.sync'] },
+    async ({ page }) => {
+        await page.clock.setFixedTime(new Date(2026, 11, 31, 23, 59, 45))
+        const { permission, ask, call, result, card, writes } = await openWorkbenchTools(page)
+        await selectWorkbenchMode(page, permission, 'auto')
+        await ask('完成跨年核对')
+        await call('new', 'create_tasks', { tasks: [taskData('跨年核对')] }, false)
+        const task = (await result('new')).items[0]
+        await call('done', 'complete_task', { taskId: task.id, projectId: task.projectId })
+        await page.evaluate(() => (Reflect.get(window, 'fixture').failAt = 2))
+        await card.getByText('确认', { exact: true }).click()
+        await expect(card.getByText('保存失败')).toBeVisible()
+        await page.clock.setFixedTime(new Date(2027, 0, 1, 0, 0, 5))
+        await page.evaluate(() => (Reflect.get(window, 'fixture').lost = true))
+        await card.getByText('仅重试失败项').click()
+        expect((await result('done')).items[0]).toMatchObject({ local: 'saved', completed: true })
+        expect(await writes()).toBe(3)
+        const board = await page.evaluate(() => Reflect.get(window, 'fixture').board)
+        expect(board.revision).toBe(2)
+        expect(board.projects[0].tasks[0].completedOn).toBe('2026-12-31')
+    },
+)
+
+test(
     'workbench limits read only and auto mode and reviews batches and Markdown notes',
     { tag: ['@agent.assistant', '@agent.permission', '@notes.editor', '@todos'] },
     async ({ page }, info) => {

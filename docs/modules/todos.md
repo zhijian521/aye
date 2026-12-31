@@ -10,6 +10,12 @@
 | 已完成归档 | [归档弹窗](../../app/src/features/project-todos/TodoArchiveDialog.vue)、[独立历史表](../../server/migrations/013_project_todo_archive.sql) |
 | 关联页面 | [日历与待办日期规则](task-dates.md)记录日历和首页今日待办使用的待办日期与完成规则。 |
 
+## 完成与撤销
+
+首页与提醒共用今日待办，清单、项目看板和日历走同一套保存流程。Agent 通过审批后再提交。以首次提交时的本机日期为完成日，预览、落盘、同一操作的重试和离线补传沿用该日期。重复完成不改原日期和版本，撤销只移除完成日，再次完成使用新的提交日。截止日、计划和归档恢复的历史日期保持原样。
+
+Agent 丢失完成回执后只核对原空间的下一版本与本次目标和完成日。其他日期或更新版本的完成状态不能确认这次写入。
+
 ## 验收
 
 运行 `npm run test:module -- todos`，覆盖[待办页面](../../.dev/tests/project-todos.spec.ts)与[命令契约](../../.dev/tests/project-todo-contract.spec.ts)。日程交互有独立的[快速回归入口](#日程回归)。改公共表单、日期或命令时，再按 `npm run test:changed -- --dry-run` 确认日历、首页与服务端的影响范围。

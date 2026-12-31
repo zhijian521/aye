@@ -141,10 +141,13 @@ const rules = [
         ],
     ],
     [
-        /^app\/src\/features\/project-todos\/desktop-board\.ts$/,
+        /^app\/src\/features\/project-todos\/(?:desktop-board|local-project-todos)\.ts$/,
         [
+            'logic:todos',
             'web:agent.assistant',
             'web:account.sync',
+            'web:reminders',
+            'web:todos.archive',
             'web:todos',
             'web:calendar',
             'web:habits',

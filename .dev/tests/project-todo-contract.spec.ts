@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import type { ProjectBoard, ProjectTodoCommand } from '../../app/src/contracts/project-todos'
 import { createDesktopBoard } from '../../app/src/features/project-todos/desktop-board'
 import { saveLocalProjectBoard, validateWebBoard } from '../../app/src/features/project-todos/local-project-todos'
+import { prepareTodoActions } from '../../app/src/features/project-todos/todo-actions'
 import { createTodoQueries } from '../../app/src/features/project-todos/todo-queries'
 import { localDate, localDateAfter } from '../../app/src/features/project-todos/task-planning'
 import { createWorkspace, type Space } from '../../app/src/shared/workspace'
@@ -97,6 +98,47 @@ test(
         expect(requests).toHaveLength(5)
         expect(storage.edited.value).toBe(2)
         expect(base).toEqual(contract.initial)
+    },
+)
+
+test(
+    'assistant completion uses the approved snapshot and checks lost receipts',
+    { tag: ['@logic', '@todos.sync'] },
+    async () => {
+        const project = contract.initial.projects[0]
+        const args = { projectId: project.id, taskId: project.tasks[0].id }
+        const call = { id: 'done', name: 'complete_task', args, review: true }
+        for (const outcome of ['saved', 'wrong day', 'later revision', 'revoked', 'conflict'] as const) {
+            const operations: unknown[] = []
+            const board = structuredClone(contract.initial)
+            let valid = true
+            const workspace = createWorkspace(async <T>(req: Record<string, unknown>) => {
+                operations.push(req.op)
+                if (req.op === 'board') {
+                    if (outcome === 'revoked' && board.revision > contract.initial.revision) valid = false
+                    return structuredClone(board) as T
+                }
+                expect(req.expected).toBe(contract.initial.revision)
+                expect(req.board).toBeUndefined()
+                if (outcome === 'conflict') throw { code: 'conflict' }
+                saveLocalProjectBoard(board, board.revision, req.command as ProjectTodoCommand)
+                if (outcome === 'saved') return true as T
+                if (outcome === 'wrong day') board.projects[0].tasks[0].completedOn = localDateAfter(-1)
+                if (outcome === 'later revision') board.revision++
+                throw new Error('lost')
+            })
+            const space: Space = { id: 'local', lease: 'first', owner: null, settings: {} }
+            workspace.current.value = space
+            const sync = { workspace, desktopBoard: createDesktopBoard(workspace) }
+            const plan = await prepareTodoActions(sync, space, call, () => valid)
+            await plan.save(plan.items[0])
+            const saved = outcome === 'saved'
+            expect(operations, outcome).toEqual(saved ? ['board', 'save'] : ['board', 'save', 'board'])
+            expect(plan.items[0].status, outcome).toBe(
+                saved ? 'saved' : outcome === 'revoked' ? 'uncertain' : 'conflict',
+            )
+            expect(workspace.edited.value, outcome).toBe(saved ? 1 : 0)
+        }
     },
 )
 

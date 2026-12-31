@@ -2,7 +2,6 @@ import { t } from '../../localization'
 import type {
     ProjectBoard,
     ProjectDetails,
-    ProjectTask,
     ProjectTodoCommand,
     ProjectTodosApi,
     TodoProject,
@@ -81,12 +80,19 @@ function appendCreatedTask(projects: TodoProject[], command: Extract<ProjectTodo
     return true
 }
 
-function applyTaskCompletion(task: ProjectTask, completed: boolean, completedOn?: string) {
-    if (task.completed === completed) return false
-    task.completed = completed
-    if (completed && completedOn) task.completedOn = completedOn
-    else delete task.completedOn
-    return true
+type Completion = Extract<ProjectTodoCommand, { type: 'task.complete' }>
+
+function completionDay(command: Completion) {
+    return command.completed ? (command.completedOn ?? localDate()) : undefined
+}
+
+/** 在异步读写前固定完成日，预览、持久化和补传复用同一命令。 */
+export function withCompletionDate(command: ProjectTodoCommand): ProjectTodoCommand {
+    if (command.type !== 'task.complete') return command
+    const completedOn = completionDay(command)
+    if (completedOn === command.completedOn) return command
+    const { type, projectId, id, completed } = command
+    return { type, projectId, id, completed, ...(completed && { completedOn }) }
 }
 
 function changeTask(
@@ -135,7 +141,11 @@ function changeTask(
             return true
         }
         case 'task.complete':
-            return applyTaskCompletion(task, command.completed, command.completedOn)
+            if (task.completed === command.completed) return false
+            task.completed = command.completed
+            if (command.completed) task.completedOn = completionDay(command)
+            else delete task.completedOn
+            return true
         case 'task.reorder': {
             const slots = tasks.flatMap((item, index) => (item.completed === task.completed ? [index] : []))
             if (!Number.isInteger(command.index) || command.index < 0 || command.index >= slots.length)
@@ -252,13 +262,6 @@ function withBoard<T>(
     return withLocalTodoData<LocalProjectBoard, T>('local', { revision: 0, projects: [] }, mode, useBoard)
 }
 
-export function withCompletionDate(command: ProjectTodoCommand): ProjectTodoCommand {
-    if (command.type !== 'task.complete') return command
-    const { type, projectId, id, completed, completedOn } = command
-    if (completed ? completedOn : completedOn === undefined) return command
-    return { type, projectId, id, completed, ...(completed && { completedOn: completedOn ?? localDate() }) }
-}
-
 export function saveLocalProjectBoard(
     board: LocalProjectBoard,
     revision: number,
@@ -269,7 +272,7 @@ export function saveLocalProjectBoard(
         return { status: replayedCreation(board.projects, command) ? ('saved' as const) : ('conflict' as const), board }
     }
     const previousSize = enforceLimit ? projectBoardBytes(board) : 0
-    if (applyProjectTodoCommand(board.projects, withCompletionDate(command))) {
+    if (applyProjectTodoCommand(board.projects, command)) {
         board.revision++
         if (enforceLimit && projectBoardBytes(board) > Math.max(previousSize, projectBoardLimit)) {
             throw new Error(t('todos.localCapacity'))

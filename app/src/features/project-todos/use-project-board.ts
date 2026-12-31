@@ -99,12 +99,12 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
         const local = target === localApi.value
         saving.value = true
         try {
-            command = withCompletionDate(command)
             const currentView = view()
             const calendarPreview =
                 currentView === 'calendar' &&
                 (command.type === 'task.create' || (local && command.type === 'task.edit'))
             const desktop = local && space ? sync.desktopBoard : undefined
+            if (local && !desktop) command = withCompletionDate(command)
             const previewCompletion = local && command.type === 'task.complete' && currentView !== 'agenda'
             if ((local && isTodoReorder(command)) || (!desktop && previewCompletion) || calendarPreview) {
                 const projects = structuredClone(base.projects)

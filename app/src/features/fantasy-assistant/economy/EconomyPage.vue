@@ -612,6 +612,7 @@ useFantasyUpdates(
             <Dialog
                 v-if="mode === 'accounts'"
                 v-model:open="accountHistory"
+                class="history-dialog"
                 :title="t('fantasy.accounts.history')"
                 size="lg"
             >
@@ -620,6 +621,7 @@ useFantasyUpdates(
                     <AccountBook
                         :initial="historyFilter"
                         :period="historyPeriod"
+                        :month="historyMonth"
                         :entries="historyRows"
                         :roles="roles"
                         :busy="historyLoading"
@@ -814,6 +816,13 @@ useFantasyUpdates(
 </template>
 
 <style scoped>
+.history-dialog :deep(.zj-dialog-body) {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+}
+.history-dialog .economy-form {
+    grid-template-rows: auto minmax(0, 1fr);
+}
 .economy-form,
 .economy-fields {
     display: grid;

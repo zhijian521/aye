@@ -9,6 +9,7 @@ import {
 } from '../../app/src/features/fantasy-assistant/earnings/earnings-ledger'
 import {
     harvestRows,
+    harvestSeries,
     ledgerCoins,
     rankHarvest,
     receiptGroups,
@@ -171,7 +172,9 @@ test(
             costCoins: 1,
         }
         const days = ['2025-01-31', '2025-02-01']
-        const series = reportSeries(days, [], [session], midnight + 600000)
+        const income = harvestSeries(days, harvestRows([entry({ occurredOn: days[0], amountCoinsText: '11' })], ''))
+        const series = reportSeries(income, [session], midnight + 600000)
+        expect(series.map((d) => d.amount)).toEqual([11n, 0n])
         expect(series.map((d) => d.seconds)).toEqual([300, 300])
         expect(series.map((d) => d.cost)).toEqual([1n, 0n])
         const active = {
@@ -183,6 +186,10 @@ test(
             unitCoins: 15000,
         }
         const paused = { ...session, id: 'pause', startedAt: null, unbilled: true, costCoins: 0 }
+        const refreshed = reportSeries(income, [active], midnight + 600000)
+        expect(refreshed.map((d) => d.seconds)).toEqual([300, 60])
+        expect(refreshed.map((d) => d.amount)).toEqual([11n, 0n])
+        expect(series.map((d) => d.seconds)).toEqual([300, 300])
         expect(summarizeOnlineDay([active, paused], days[0], midnight + 600000)).toEqual({ seconds: 900, cost: 7500n })
         expect(summarizeOnlineDay([active, paused], days[1], midnight + 600000)).toEqual({ seconds: 60, cost: 1500n })
     },

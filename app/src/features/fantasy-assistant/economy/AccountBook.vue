@@ -4,7 +4,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import type { AccountEntry, Currency } from '../../../contracts/economy'
 import { entryCount, channelTotals, type HistoryFilter, type HistoryPeriod } from './account-dashboard'
 import { t } from '../../../localization'
-import { Button, IconButton, SearchField, SelectField, SurfacePanel, vTooltip } from '../../../ui'
+import { paginationLabels } from '../../../localization/pagination'
+import { Button, IconButton, Pagination, SearchField, SelectField, SurfacePanel, vTooltip } from '../../../ui'
 import FantasySummary from '../FantasySummary.vue'
 import ledger from '../goals/icons/tome.svg'
 import AccountAnalysis from './AccountAnalysis.vue'
@@ -18,6 +19,7 @@ const props = defineProps<{
     roles: { value: string; label: string }[]
     initial?: HistoryFilter
     period: HistoryPeriod
+    month: string
     busy: boolean
     warning: string
 }>()
@@ -70,11 +72,11 @@ watch([channels, categories, () => props.busy], () => {
     if (!categories.value.some((v) => v.value === filters.category)) filters.category = ''
 })
 const filtered = computed(() => {
-    const { role, currency, channel, category, direction, query } = filters
+    const { date, role, currency, channel, category, direction, query } = filters
     const term = query.trim().toLocaleLowerCase()
     return props.entries.filter(
         (row) =>
-            (!filters.date || row.day.startsWith(filters.date)) &&
+            (!date || row.day.startsWith(date)) &&
             (!role || (row.characterId ?? ':none') === role) &&
             (!currency || row.currency === currency) &&
             (!direction || row.direction === direction) &&
@@ -90,6 +92,14 @@ const unavailable = computed(() => !!props.warning || (props.busy && !props.entr
 const hasFilters = computed(() => Object.values(filters).some(Boolean))
 const totals = computed(() => accountTotals(filtered.value))
 const groups = computed(() => channelTotals(filtered.value))
+const page = ref(1)
+const pageSize = 30
+const pages = computed(() =>
+    Math.max(1, Math.ceil((groupsOpen.value ? groups.value : filtered.value).length / pageSize)),
+)
+function currentPage<T>(rows: T[]) {
+    return rows.slice((page.value - 1) * pageSize, page.value * pageSize)
+}
 function net(currency: Currency) {
     const row = totals.value[currency]
     return row.income - row.expense
@@ -100,7 +110,16 @@ watch(roleNames, (names) => {
 watch([() => props.period, () => props.entries], () => {
     if (filters.date && !props.entries.some((row) => row.day.startsWith(filters.date))) filters.date = ''
 })
-watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ top: 0 }))
+watch([filters, groupsOpen, () => props.period, () => props.month], () => {
+    if (page.value === 1) list.value?.scrollTo({ top: 0 })
+    else page.value = 1
+})
+watch(pages, (count) => {
+    if (page.value <= count) return
+    if (list.value?.contains(document.activeElement)) list.value.focus({ preventScroll: true })
+    page.value = count
+})
+watch(page, () => list.value?.scrollTo({ top: 0 }))
 </script>
 
 <template>
@@ -140,6 +159,7 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
         </FantasySummary>
         <SurfacePanel
             class="journal fantasy-panel"
+            :class="{ long: entries.length > pageSize }"
             as="section"
             variant="raised"
             :aria-label="t('fantasy.accounts.entries')"
@@ -212,11 +232,12 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
             <ul
                 v-else
                 ref="list"
+                tabindex="0"
                 :class="{ extended: period !== 'month' }"
                 :aria-label="t('fantasy.accounts.historyRows')"
             >
                 <template v-if="groupsOpen">
-                    <li v-for="group in groups" :key="group.channel" class="channel-row">
+                    <li v-for="group in currentPage(groups)" :key="group.channel" class="channel-row">
                         <span
                             >{{ group.channel || t('fantasy.accounts.noChannel') }}
                             <small>{{ entryCount(group.count) }}</small></span
@@ -229,7 +250,7 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
                     </li>
                 </template>
                 <template v-else>
-                    <li v-for="row in filtered" :key="row.id" class="entry-row">
+                    <li v-for="row in currentPage(filtered)" :key="row.id" class="entry-row">
                         <time :datetime="row.day">{{
                             period === 'month' ? row.day.slice(5).replace('-', '/') : row.day
                         }}</time>
@@ -268,6 +289,15 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
                     </li>
                 </template>
             </ul>
+            <Pagination
+                v-if="!warning && pages > 1"
+                v-model="page"
+                :label="t(groupsOpen ? 'fantasy.accounts.byChannel' : 'fantasy.accounts.historyRows')"
+                :page-count="pages"
+                :disabled="busy"
+                size="sm"
+                v-bind="paginationLabels"
+            />
         </SurfacePanel>
         <AccountAnalysis
             v-if="analysis"
@@ -282,6 +312,7 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
 <style scoped>
 .account-book {
     display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
     gap: 12px;
     min-width: 0;
     font-variant-numeric: tabular-nums;
@@ -320,6 +351,8 @@ time,
 }
 .journal {
     --zj-panel-padding: 12px 16px;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     min-width: 0;
 }
 h2 {
@@ -348,8 +381,16 @@ ul {
     list-style: none;
     padding: 0 3px;
     margin: 0;
-    max-height: max(168px, 100dvh - 420px);
     overflow: auto;
+}
+.journal.long > :is(ul, .empty) {
+    /* 长账本筛选或翻到末页时保持弹窗和搜索框的位置。 */
+    contain-intrinsic-block-size: 100dvh;
+    contain: size;
+}
+.zj-pagination {
+    --zj-pagination-align: center;
+    margin-block-start: 10px;
 }
 li {
     display: grid;

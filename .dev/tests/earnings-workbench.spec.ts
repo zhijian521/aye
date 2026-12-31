@@ -1113,6 +1113,68 @@ test('quick split stores one receipt and correction can move it to a different m
     expect(writes).toBe(1)
 })
 
+test('merged receipts page by original entry and keep the full report and split amounts while browsing', async ({
+    page,
+}) => {
+    await page.setViewportSize(minimumViewport)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 11, 20, 17, 30))
+    const roles = [
+        { id: 'a', name: '归岚' },
+        { id: 'b', name: '青禾' },
+    ]
+    const entries: EarningsEntry[] = Array.from({ length: 65 }, (_, i) => ({
+        id: 'row' + i,
+        occurredOn: '2026-12-20',
+        direction: 'income',
+        note: '来源 ' + i,
+        amountCoins: 101,
+        quick: { name: '金刚石', unitCoins: 101, quantity: 1, splitRoleIds: ['a', 'b'] },
+    }))
+    await mockDesktop(page, (cmd, args) => {
+        if (cmd === 'list_point_cards') return { roles, sessions: [], unitCoins: 15000 }
+        if (cmd === 'list_earnings_month') return args.month === '2026-12' ? entries : []
+        if (cmd === 'list_quick_entries_for_day') return entries
+        if (cmd === 'list_quick_items') return []
+        return cmd === 'plugin:event|listen' ? 1 : false
+    })
+    await page.goto('/')
+    await openEarnings(page)
+    const view = earnings(page)
+    const receipt = view.getByRole('list', { name: '今日速记明细' }).getByRole('button', { name: /金刚石/ })
+    const detail = page.getByRole('dialog', { name: '收获详情' })
+    const last = detail.getByRole('button', { name: '第 9 页' })
+    await receipt.press('Enter')
+    await expect(detail.getByRole('listitem')).toHaveCount(8)
+    await last.press('Enter')
+    await expect(detail.getByRole('listitem')).toHaveCount(1)
+    await detail.getByRole('button', { name: '更正' }).press('Enter')
+    await expect(page.getByRole('dialog', { name: '更正收益流水' }).getByLabel('备注')).toHaveValue('来源 64')
+    await page.keyboard.press('Escape')
+    await expect(detail.getByRole('button', { name: '更正' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(receipt).toBeFocused()
+    await expect(view.locator('.earnings-list li')).toHaveCount(0)
+    await view.getByRole('button', { name: '台账', exact: true }).press('Enter')
+    const board = page.getByRole('dialog', { name: '收益台账' })
+    await board.getByLabel('角色', { exact: true }).selectOption('a')
+    const card = board.getByRole('group', { name: '近期收获' }).getByRole('button')
+    await expect(card).toContainText('×65')
+    await card.press('Enter')
+    await expect(detail.locator('.entry-detail')).toHaveCount(8)
+    await expect(detail.locator('.harvest-total')).toContainText('3,315 币')
+    await expect(last).toBeInViewport()
+    await last.press('Enter')
+    await expect(detail.locator('.entry-detail')).toHaveCount(1)
+    await expect(detail).toContainText('来源 64')
+    await expect(detail).toContainText('归岚：51 币')
+    await expect(detail.locator('.harvest-total')).toContainText('65 笔')
+    await page.keyboard.press('Escape')
+    await expect(card).toBeFocused()
+    await card.press('Enter')
+    await expect(detail.locator('.entry-detail').first()).toContainText('来源 0')
+})
+
 test('today groups matching receipts, keeps fees optional and filters harvest cards without rewriting income', async ({
     page,
 }) => {

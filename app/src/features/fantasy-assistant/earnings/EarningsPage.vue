@@ -18,6 +18,7 @@ import {
 } from '../../../ui'
 import type { EarningsEntry, EarningsStore, PointCardRole } from '../../../contracts/earnings'
 import LedgerEntryPreview from './LedgerEntryPreview.vue'
+import ReceiptDetails from './ReceiptDetails.vue'
 import LedgerCorrection from './LedgerCorrection.vue'
 import EarningsReport from './EarningsReport.vue'
 import MarketIcon from '../economy/MarketIcon.vue'
@@ -48,8 +49,7 @@ const receiptList = useTemplateRef('receiptList')
 const latestId = ref('')
 let highlightTimer: ReturnType<typeof setTimeout>
 const reportOpen = ref(false)
-const groupOpen = ref(false)
-const groupEntries = shallowRef<EarningsEntry[]>([])
+const group = shallowRef<ReturnType<typeof harvestRows>>()
 const removal = shallowRef<EarningsEntry>()
 const removeError = ref('')
 const removing = computed({
@@ -163,7 +163,7 @@ function openCorrection(entry: EarningsEntry) {
 }
 
 function refreshCorrection(saved: boolean) {
-    groupOpen.value = false
+    group.value = undefined
     correctionFeedback.value = saved ? t('fantasy.ledger.edited') : t('fantasy.ledger.checkHistory')
     refreshDaily()
     if (showHistory.value) void loadMonth()
@@ -201,8 +201,7 @@ function refreshDaily() {
 
 function showReceipt(parts: typeof harvest.value) {
     if (parts.length === 1) return openCorrection(parts[0].entry)
-    groupEntries.value = parts.map((part) => part.entry)
-    groupOpen.value = true
+    group.value = parts
 }
 
 function askRemove(entry: EarningsEntry) {
@@ -217,7 +216,7 @@ async function remove() {
     try {
         await props.store.removeEntry(entry)
         removal.value = undefined
-        groupOpen.value = false
+        group.value = undefined
         correctionFeedback.value = ''
         refreshDaily()
         if (showHistory.value) void loadMonth()
@@ -512,16 +511,16 @@ useFantasyUpdates(['earning', 'role', 'link'], refreshDaily)
                 </SurfacePanel>
             </div>
 
-            <Dialog :close-label="t('common.closeDialog')" v-model:open="groupOpen" :title="t('fantasy.ledger.detail')">
+            <ReceiptDetails v-if="group" v-slot="{ entries }" :parts="group" @close="group = undefined">
                 <ul class="earnings-list">
-                    <li v-for="entry in groupEntries" :key="entry.id">
+                    <li v-for="entry in entries" :key="entry.id">
                         {{ recordedTime(entry) }} {{ entry.quick?.name }} ×{{ entry.quick?.quantity }} ·
                         {{ ledgerCoins(entry.amountCoins) }}
                         <span>{{ formatAllocation(entry) }}</span>
                         <Button size="sm" @click="openCorrection(entry)">{{ t('fantasy.ledger.edit') }}</Button>
                     </li>
                 </ul>
-            </Dialog>
+            </ReceiptDetails>
             <Dialog
                 :close-label="t('common.closeDialog')"
                 v-model:open="removing"

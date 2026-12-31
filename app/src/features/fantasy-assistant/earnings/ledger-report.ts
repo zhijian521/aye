@@ -52,9 +52,9 @@ export function harvestRows(entries: readonly EarningsEntry[], role: string) {
     return entries
         .filter((entry) => entry.direction === 'income')
         .flatMap((entry) => {
-            const shares = allocateQuickCoins(entry)
-            const share = shares.find((row) => row.id === role)
-            if (role && !(role === ':unassigned' && !shares.length) && !share) return []
+            const shares = role ? allocateQuickCoins(entry) : undefined
+            const share = shares?.find((row) => row.id === role)
+            if (shares && !(role === ':unassigned' && !shares.length) && !share) return []
             const quick = entry.quick
             const name = quick?.name || entry.note
             // 多人分账只分币，物品仍是同一批。单角色筛选显示参与获得的件数。
@@ -65,8 +65,8 @@ export function harvestRows(entries: readonly EarningsEntry[], role: string) {
 
 export type HarvestRow = ReturnType<typeof harvestRows>[number]
 
-export function reportSeries(days: string[], rows: HarvestRow[], sessions: readonly PointCardSession[], now: number) {
-    const series = days.map((day) => ({ day, amount: 0n, quantity: 0n, ...summarizeOnlineDay(sessions, day, now) }))
+export function harvestSeries(days: string[], rows: HarvestRow[]) {
+    const series = days.map((day) => ({ day, amount: 0n, quantity: 0n }))
     const lookup = new Map(series.map((item) => [item.day, item]))
     for (const row of rows) {
         const item = lookup.get(row.entry.occurredOn)
@@ -76,6 +76,14 @@ export function reportSeries(days: string[], rows: HarvestRow[], sessions: reado
         }
     }
     return series
+}
+
+export function reportSeries(
+    income: ReturnType<typeof harvestSeries>,
+    sessions: readonly PointCardSession[],
+    now: number,
+) {
+    return income.map((row) => ({ ...row, ...summarizeOnlineDay(sessions, row.day, now) }))
 }
 
 export function rankHarvest(rows: HarvestRow[], sort: string) {

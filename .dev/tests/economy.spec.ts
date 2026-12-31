@@ -497,6 +497,88 @@ test('accounts filter both currencies, retry one sale and change its character w
     await expect(summary).toContainText('¥8.54')
 })
 
+test('account history pages only the visible rows and keeps totals, filters and edits across the whole range', async ({
+    page,
+}) => {
+    await page.clock.setFixedTime(new Date(2026, 11, 20, 12))
+    const rows: AccountEntry[] = Array.from({ length: 61 }, (_, i) => ({
+        id: 'r' + i,
+        day: i < 31 ? '2026-12-01' : '2026-11-01',
+        name: '珍珠' + i,
+        category: '材料',
+        channel: i === 60 ? '阁' : '摊位',
+        currency: 'cny',
+        amount: 100,
+        fee: 1,
+        direction: 'income',
+        note: i === 60 ? '最后一笔' : '',
+    }))
+    await page.exposeFunction(
+        'accountInvoke',
+        (cmd: string, payload: { month: string; period: string; entry: AccountEntry }) => {
+            if (cmd === 'list_point_cards') return { roles: [], sessions: [], unitCoins: 50 }
+            if (cmd === 'list_characters') return [{ draft: { id: 'hero', name: '远山' } }]
+            if (cmd === 'list_account_entries')
+                return rows.filter((row) => payload.period === 'all' || row.day.startsWith(payload.month))
+            if (cmd === 'record_account_entry')
+                rows[rows.findIndex((row) => row.id === payload.entry.id)] = payload.entry
+            return []
+        },
+    )
+    const view = await openAccounts(page)
+    const trigger = view.getByRole('button', { name: '历史', exact: true })
+    await trigger.press('Enter')
+    const history = page.getByRole('dialog', { name: '收支历史' })
+    const list = history.getByRole('list')
+    const summary = history.locator('.accounts-summary')
+    const next = history.getByRole('button', { name: '下一页' })
+    await expect(list.getByRole('listitem')).toHaveCount(30)
+    await expect(summary).toContainText('31 笔')
+    await next.press('Enter')
+    await expect(list.getByRole('listitem')).toHaveCount(1)
+    await history.getByLabel('账目月份', { exact: true }).fill('2026-11')
+    await expect(list.getByRole('listitem').first()).toContainText('珍珠31')
+    await expect(next).toHaveCount(0)
+    await history.getByRole('radio', { name: '全部', exact: true }).press('Space')
+    await expect(summary).toContainText('¥60.39')
+    await expect(summary).toContainText('¥0.61')
+    await expect(next).toBeInViewport()
+    await list.evaluate((el) => {
+        el.scrollTop = el.scrollHeight
+    })
+    await next.press('Enter')
+    await expect(list.getByRole('listitem').first()).toContainText('珍珠30')
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(0)
+    await history.getByRole('button', { name: '渠道汇总' }).click()
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await expect(list).toContainText('¥59.40')
+    await history.getByRole('button', { name: '逐笔明细' }).click()
+    await expect(list.getByRole('listitem').first()).toContainText('珍珠0')
+    await history.getByRole('button', { name: '第 3 页' }).press('Enter')
+    const query = history.getByRole('searchbox')
+    const searchTop = await query.evaluate((el) => el.getBoundingClientRect().top)
+    await query.fill('不存在')
+    await expect(list).toHaveCount(0)
+    expect(await query.evaluate((el) => el.getBoundingClientRect().top)).toBe(searchTop)
+    await query.fill('最后一笔')
+    await expect(list.getByRole('listitem')).toHaveCount(1)
+    await expect(summary).toContainText('¥0.99')
+    await query.clear()
+    await expect(list.getByRole('listitem').first()).toContainText('珍珠0')
+    await history.getByLabel('角色', { exact: true }).selectOption({ label: '未指定' })
+    await history.getByRole('button', { name: '第 3 页' }).press('Enter')
+    await history.getByRole('button', { name: '更改「珍珠60」的归属' }).press('Enter')
+    const owner = page.getByRole('dialog', { name: '更改归属' })
+    await owner.getByLabel('归属角色').selectOption('hero')
+    await owner.getByRole('button', { name: '保存记录' }).click()
+    await expect(summary).toContainText('60 笔')
+    await expect(list.getByRole('listitem').last()).toContainText('珍珠59')
+    await expect(list).toBeFocused()
+    await expect(history.getByRole('button', { name: '第 2 页' })).toHaveAttribute('aria-current', 'page')
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+})
+
 test('existing item stock remains manageable from accounts and prices stay in a separate ledger', async ({ page }) => {
     const stock: StockItem[] = [{ id: 'old', name: '珍珠', category: '材料', quantity: 1 }]
     const entries: AccountEntry[] = []

@@ -7,13 +7,22 @@ import { activeLocale, t } from '../../../localization'
 import { Button, DateTimeField, Dialog, SegmentedControl, SelectField, SurfacePanel, vTooltip } from '../../../ui'
 import { ChartLineIcon, NotebookIcon, PackageIcon } from '../../../ui/icons'
 import LedgerEntryPreview from './LedgerEntryPreview.vue'
+import ReceiptDetails from './ReceiptDetails.vue'
 import MarketIcon from '../economy/MarketIcon.vue'
 import goodsIcon from '../economy/icons/goods.svg'
 import clockIcon from '../economy/icons/daily.svg'
 import moneyIcon from '../goals/icons/money.svg'
 import cardIcon from '../goals/icons/experience.svg'
 import { isEarningsMonth, numberFormat, today } from './earnings-ledger'
-import { clockLabel, harvestRows, ledgerCoins, rankHarvest, receiptGroups, reportSeries } from './ledger-report'
+import {
+    clockLabel,
+    harvestRows,
+    harvestSeries,
+    ledgerCoins,
+    rankHarvest,
+    receiptGroups,
+    reportSeries,
+} from './ledger-report'
 
 const props = defineProps<{
     store: EarningsStore
@@ -37,12 +46,6 @@ const filterItem = ref('')
 const hover = ref('')
 const grid = ref<HTMLElement>()
 const detail = shallowRef<ReturnType<typeof receiptGroups>[number]>()
-const detailOpen = computed({
-    get: () => !!detail.value,
-    set: (value) => {
-        if (!value) detail.value = undefined
-    },
-})
 onUnmounted(() => {
     sequence++
 })
@@ -82,15 +85,21 @@ const allSessions = computed(() => {
     return [...all.values()]
 })
 const sessions = computed(() => allSessions.value.filter((s) => !role.value || s.roleId === role.value))
+// 计时每秒更新，逐笔分账只随账本、日期和角色变化。
+const income = computed(() => harvestSeries(days.value, rows.value))
+const comparisonIncome = computed(() =>
+    roleOptions.value.slice(1).map((option) => ({
+        option,
+        daily: harvestSeries(days.value, harvestRows(inRange.value, option.value)),
+    })),
+)
 const comparisons = computed(() =>
-    roleOptions.value.slice(1).map((option) => {
-        const receipts = harvestRows(inRange.value, option.value)
+    comparisonIncome.value.map(({ option, daily }) => {
         const timers = allSessions.value.filter((s) => s.roleId === option.value)
-        const stats = reportSeries(days.value, receipts, timers, props.now)
-        return { ...option, ...sum(stats) }
+        return { ...option, ...sum(reportSeries(daily, timers, props.now)) }
     }),
 )
-const series = computed(() => reportSeries(days.value, rows.value, sessions.value, props.now))
+const series = computed(() => reportSeries(income.value, sessions.value, props.now))
 const totals = computed(() => sum(series.value))
 function sum(values: ReturnType<typeof reportSeries>) {
     return values.reduce(
@@ -455,8 +464,8 @@ function pickComparison(value: (typeof comparisons.value)[number]['value']) {
                 </button>
             </div>
         </Dialog>
-        <Dialog :close-label="t('common.closeDialog')" v-model:open="detailOpen" :title="t('fantasy.ledger.detail')">
-            <div v-if="detail" class="harvest-detail">
+        <ReceiptDetails v-if="detail" :parts="detail.parts" @close="detail = undefined">
+            <template #summary>
                 <div v-if="detail.parts.length > 1" class="harvest-total">
                     <span>{{ t('fantasy.ledger.entries', { n: detail.parts.length }) }}</span>
                     <span v-if="detail.quantity">{{ pieces(detail.quantity) }}</span>
@@ -466,15 +475,19 @@ function pickComparison(value: (typeof comparisons.value)[number]['value']) {
                             : ledgerCoins(detail.amount)
                     }}</span>
                 </div>
-                <LedgerEntryPreview
-                    v-for="part in detail.parts"
-                    :key="part.entry.id"
-                    :entry="part.entry"
-                    :names="names"
-                    :selected-role="role"
-                />
-            </div>
-        </Dialog>
+            </template>
+            <template #default="{ entries }">
+                <div class="harvest-detail">
+                    <LedgerEntryPreview
+                        v-for="entry in entries"
+                        :key="entry.id"
+                        :entry="entry"
+                        :names="names"
+                        :selected-role="role"
+                    />
+                </div>
+            </template>
+        </ReceiptDetails>
     </Dialog>
 </template>
 
@@ -773,6 +786,7 @@ function pickComparison(value: (typeof comparisons.value)[number]['value']) {
 }
 .harvest-total {
     display: flex;
+    margin-block-end: 14px;
     gap: 12px;
     font-variant-numeric: tabular-nums;
 }

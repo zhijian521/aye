@@ -12,22 +12,42 @@ interface CachedBookmarkIcon {
     savedAt: number
 }
 
-export function createBookmarkIconLoader(load: (host: string) => Promise<string | undefined>, canFetch = () => true) {
+export function createBookmarkIconLoader(load?: (host: string) => Promise<string | undefined>) {
     const cache = new Map<string, { icon: Promise<string | undefined>; expires: number }>()
     const queue: Array<() => void> = []
+    let connection: ReturnType<typeof openDB> | undefined
+    let disposed = false
     let active = 0
+
+    function open() {
+        return (connection ??= openDB(databaseName, 1, {
+            upgrade(db) {
+                db.createObjectStore(objectStoreName)
+            },
+        }).catch((error) => {
+            connection = undefined
+            throw error
+        }))
+    }
+
+    function dispose() {
+        disposed = true
+        cache.clear()
+        for (const start of queue.splice(0)) start()
+        void connection?.then(
+            (db) => db.close(),
+            () => {},
+        )
+    }
 
     async function readCachedIcon(host: string): Promise<{ icon: string | undefined; expires: number } | undefined> {
         try {
-            const database = await openDB(databaseName, 1, {
-                upgrade(db) {
-                    db.createObjectStore(objectStoreName)
-                },
-            })
+            const database = await open()
+            if (disposed) return
             const cached = (await database.get(objectStoreName, host)) as CachedBookmarkIcon | undefined
             if (!cached) return undefined
             if (cached.expires > Date.now()) return { icon: cached.icon ?? undefined, expires: cached.expires }
-            await database.delete(objectStoreName, host)
+            if (!disposed) await database.delete(objectStoreName, host)
         } catch {
             return undefined
         }
@@ -35,11 +55,8 @@ export function createBookmarkIconLoader(load: (host: string) => Promise<string 
 
     async function saveCachedIcon(host: string, icon: string | undefined) {
         try {
-            const database = await openDB(databaseName, 1, {
-                upgrade(db) {
-                    db.createObjectStore(objectStoreName)
-                },
-            })
+            const database = await open()
+            if (disposed) return
             const savedAt = Date.now()
             const cached: CachedBookmarkIcon = {
                 icon: icon ?? null,
@@ -70,32 +87,33 @@ export function createBookmarkIconLoader(load: (host: string) => Promise<string 
         }
     }
 
-    return (host: string): Promise<string | undefined> => {
-        if (!host.includes('.') || /^\d+(?:\.\d+){3}$/.test(host)) return Promise.resolve(undefined)
+    function get(host: string): Promise<string | undefined> {
+        if (disposed || !host.includes('.') || /^\d+(?:\.\d+){3}$/.test(host)) return Promise.resolve(undefined)
         const cached = cache.get(host)
         if (cached && cached.expires > Date.now()) return cached.icon
         let expires = Date.now() + failedCacheDuration
         const icon = new Promise<string | undefined>((resolve) => {
             queue.push(() => {
+                if (disposed) return resolve(undefined)
                 void (async () => {
                     const savedIcon = await readCachedIcon(host)
-                    if (savedIcon) {
+                    if (!disposed && savedIcon) {
                         expires = savedIcon.expires
                         resolve(savedIcon.icon)
                         return
                     }
-                    if (!canFetch()) {
+                    if (disposed || !load) {
                         resolve(undefined)
                         return
                     }
                     const loadedIcon = await load(host).catch(() => undefined)
-                    if (!canFetch()) {
+                    if (disposed) {
                         resolve(undefined)
                         return
                     }
                     expires = Date.now() + (loadedIcon ? successfulCacheDuration : failedCacheDuration)
                     await saveCachedIcon(host, loadedIcon)
-                    resolve(loadedIcon)
+                    resolve(disposed ? undefined : loadedIcon)
                 })().finally(() => {
                     active--
                     runNext()
@@ -115,4 +133,5 @@ export function createBookmarkIconLoader(load: (host: string) => Promise<string 
         runNext()
         return icon
     }
+    return { get, dispose }
 }

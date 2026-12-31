@@ -9,6 +9,8 @@
 | 图标 | [站点图标](../../app/src/features/workbench/BookmarkSiteIcon.vue)、[本机图标缓存](../../app/src/features/workbench/bookmark-icons.ts)使用 `aye.bookmark-icons`，缓存按站点读取。 |
 | 云端接口 | [书签与图标接口](../../server/README.md#首页书签) |
 
+书签和[工作台偏好](workbench.md)共用工作台同步开关。切页保留同一份状态。暂停、停用或切换空间后，旧请求不得再更新书签、同步状态或图标缓存。即使登录账号未变，恢复同步也要重新核对。云端列表顺序和各项内容（含文件夹路径）均未变化时，跳过本机改写和跨窗通知。
+
 ## 验收
 
 - Windows 登录后保留访客空间。切换账号不搬运访客书签。[退出登录](../standards/local-first.md#退出登录与空间切换)和离线重启后仍可编辑当前书签，待传操作留在原空间。未登录、未启用书签同步或已暂停时，站点图标只读缓存，缺失时显示书签名称的首字。

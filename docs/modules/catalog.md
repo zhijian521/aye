@@ -52,9 +52,10 @@
 ## home.shortcuts.sync · 工作台偏好同步
 
 - [docs/modules/workbench.md#首页](workbench.md#首页) · [docs/standards/local-first.md#退出登录与空间切换](../standards/local-first.md#退出登录与空间切换)
-- 入口 · [app/src/features/workbench/home-shortcuts.ts](../../app/src/features/workbench/home-shortcuts.ts) · [app/src/contracts/home-shortcuts.ts](../../app/src/contracts/home-shortcuts.ts) · [server/src/modules/home-shortcuts/](../../server/src/modules/home-shortcuts) · [server/migrations/021_workbench_preferences.sql](../../server/migrations/021_workbench_preferences.sql)
+- 入口 · [app/src/features/workbench/workbench-sync.ts](../../app/src/features/workbench/workbench-sync.ts) · [app/src/features/workbench/home-shortcuts.ts](../../app/src/features/workbench/home-shortcuts.ts) · [app/src/contracts/home-shortcuts.ts](../../app/src/contracts/home-shortcuts.ts) · [server/src/modules/home-shortcuts/](../../server/src/modules/home-shortcuts) · [server/migrations/021_workbench_preferences.sql](../../server/migrations/021_workbench_preferences.sql)
 - 快测 · [.dev/tests/home-shortcuts-sync.spec.ts](../../.dev/tests/home-shortcuts-sync.spec.ts) · `@home.shortcuts.sync`
-- 指定模块验证 · `web:home.shortcuts.sync`、`web:account.sync`、`web:shell`、`server`、`windows`
+- 逻辑快测 · `npm run test:logic -- home.shortcuts.sync`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:home.shortcuts.sync`、`web:account.sync`、`web:shell`、`server`、`windows`、`logic:home.shortcuts.sync`
 - 关联模块 · home.shortcuts、account.sync、settings.search、shell、server.api
 - 检查搜索引擎、快捷入口与手动导航状态的跨设备同步，覆盖离线、冲突和空间隔离。
 
@@ -96,9 +97,10 @@
 ## bookmarks.sync · 书签存储与同步
 
 - [docs/modules/bookmarks.md](bookmarks.md)
-- 入口 · [app/src/features/workbench/use-bookmarks.ts](../../app/src/features/workbench/use-bookmarks.ts) · [app/src/features/workbench/bookmark-tools.ts](../../app/src/features/workbench/bookmark-tools.ts)
+- 入口 · [app/src/features/workbench/workbench-sync.ts](../../app/src/features/workbench/workbench-sync.ts) · [app/src/features/workbench/use-bookmarks.ts](../../app/src/features/workbench/use-bookmarks.ts) · [app/src/features/workbench/bookmark-tools.ts](../../app/src/features/workbench/bookmark-tools.ts)
 - 快测 · `@bookmarks.sync` · `@bookmarks`
-- 指定模块验证 · `web:bookmarks`
+- 逻辑快测 · `npm run test:logic -- bookmarks.sync`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:bookmarks`、`logic:bookmarks.sync`
 - 关联模块 · account.sync
 - 验证多设备同步、容量冲突和账号隔离。
 

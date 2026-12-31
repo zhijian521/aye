@@ -6,6 +6,15 @@ const fullChecks = ['web:full', 'server', 'windows']
 const reminderChecks = getModule('reminders').checks
 const rules = [
     [
+        /^app\/src\/features\/workbench\/workbench-sync\.ts$/,
+        [
+            ...getModule('home.shortcuts.sync').checks,
+            ...getModule('bookmarks.sync').checks,
+            'web:home.composer',
+            'web:agent.assistant',
+        ],
+    ],
+    [
         /^app\/src\/features\/reminders\/reminder-tools\.ts$/,
         ['web:reminders', 'web:calendar', 'web:todos', 'web:agent.assistant', 'web:agent.permission', 'windows'],
     ],
@@ -422,9 +431,9 @@ export function playwrightGrep(modules) {
     return '(?:^|\\s)(?:' + [...terms].join('|') + ')(?=\\s|$)'
 }
 
-// 逻辑用例在模块选择之上只保留 @logic 标签，页面用例不会被选中。
+// 文件名和模块标签都可命中，@logic 与模块标签的先后顺序不影响选测。
 export function logicGrep(modules) {
-    return '(?=.*\\s@logic(?=\\s|$))' + playwrightGrep(modules)
+    return '^(?=.*\\s@logic(?=\\s|$)).*' + playwrightGrep(modules)
 }
 
 // 只排除同时满足逻辑阶段 testMatch 和 grep 的用例，开发模式仍沿用配置里的 grepInvert。
@@ -433,7 +442,7 @@ export function browserGrep(web, logic = []) {
     if (!logic.length) return include
     const files = logicSpecs.map((file) => escape(file + '.spec.ts')).join('|')
     const registered = '(?=.*(?:^|\\s)(?:' + files + ')(?=\\s|$))'
-    return '^(?!' + registered + '.*' + logicGrep(logic) + ').*' + include
+    return '^(?!' + registered + logicGrep(logic) + ').*' + include
 }
 
 // Shared entries such as ChatAttachments belong to both the chat and composer.

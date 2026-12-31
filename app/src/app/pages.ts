@@ -47,12 +47,10 @@ import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import TodoEditorDialog from '../features/project-todos/TodoEditorDialog.vue'
 import WorkbenchDashboard from '../features/workbench/WorkbenchDashboard.vue'
-import { useHomeShortcuts } from '../features/workbench/home-shortcuts'
+import { useWorkbenchSync } from '../features/workbench/workbench-sync'
 import { createQuickDraft } from '../features/workbench/useQuickComposer'
 import { useHomeView, useRecentNotes, type HomeLauncher, type HomeTask } from '../features/workbench/home'
 import { useTodayTasks } from '../features/project-todos/use-today-tasks'
-import { useBookmarks } from '../features/workbench/use-bookmarks'
-import { createBookmarkIconLoader } from '../features/workbench/bookmark-icons'
 import { dismissMessageLabel, t } from '../localization'
 import { EmptyState, LoadingState, MessageHost, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem } from '../ui'
@@ -819,8 +817,12 @@ export function createWorkspacePages({
         () => projectSync.messages.show(t('home.preferenceSaveFailed'), { tone: 'warning' }),
     )
     const homeTasks = useTodayTasks(projectSync, homeActive)
-    const bookmarkSession = computed(() => moduleSession(workspace, projectSync.session.value, 'bookmarks'))
-    const shortcutSettings = useHomeShortcuts(workspace, account.workspaceOwner, bookmarkSession, account.homeShortcuts)
+    const { bookmarks, shortcutSettings, bookmarkIcons, workbenchSync } = useWorkbenchSync(
+        workspace,
+        projectSync.session,
+        account,
+        openHomeCards,
+    )
     const launcher = computed<HomeLauncher>(() => ({
         projects: homeTasks.visibleProjects.value,
         setEngine: (searchEngine) => void shortcutSettings.savePreference({ searchEngine }),
@@ -898,43 +900,11 @@ export function createWorkspacePages({
             navigate('fantasy-assistant', 'activity-calendar')
         },
     })
-    const bookmarks = useBookmarks(
-        bookmarkSession,
-        computed(() => (workspace ? (workspace.current.value?.owner ?? undefined) : account.workspaceOwner.value)),
-        account.bookmarks,
-        workspace,
-    )
     function openHomeCards() {
         homeView.revealCards()
         navigate('home', homeItem.id)
     }
-    const workbenchSync = computed(() => ({
-        review: openHomeCards,
-        session: bookmarkSession.value?.session,
-        syncing: bookmarks.syncing.value || shortcutSettings.syncing.value,
-        error: bookmarks.error.value || shortcutSettings.syncError.value,
-        conflict: shortcutSettings.conflict.value
-            ? t('home.shortcutConflict')
-            : bookmarks.conflicts.value
-              ? t('syncSettings.bookmarkConflict')
-              : '',
-        lastSynced:
-            bookmarks.lastSynced.value && shortcutSettings.lastSynced.value
-                ? Math.max(bookmarks.lastSynced.value, shortcutSettings.lastSynced.value)
-                : 0,
-        async retry() {
-            await Promise.all([bookmarks.refresh(), shortcutSettings.sync()])
-        },
-    }))
     const homeSync = computed(() => (homeActive.value ? workbenchSync.value : undefined))
-    const bookmarkIcons = computed(() => {
-        const origin = account.serviceOrigin.value
-        const auth = bookmarkSession.value
-        return createBookmarkIconLoader(
-            (host) => account.bookmarkIcon(host, origin),
-            () => !workspace || (!!auth && bookmarkSession.value === auth && account.serviceOrigin.value === origin),
-        )
-    })
     const notesActive = computed(() => activePage.value === homeItem.id && homePage.value === notesItem.id)
     const notesSyncOpen = ref(false)
     const notesWorkspace = createNotesWorkspace(

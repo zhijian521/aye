@@ -105,6 +105,87 @@ test(
 )
 
 test(
+    'workbench reconnect shares the pending preference download and edits during upload are still sent',
+    { tag: ['@home.shortcuts.sync', '@account.sync'] },
+    async ({ page }) => {
+        let reads = 0
+        let remote: ShortcutSnapshot = { revision: 1, ids: ['action-note'] }
+        let releaseDownload: (() => void) | undefined
+        let releaseUpload: (() => void) | undefined
+        let failDownload: (() => void) | undefined
+        await page.clock.install()
+        await page.route('**/api/v1/login', (route) =>
+            route.fulfill({
+                json: {
+                    token: 'a'.repeat(43),
+                    user: { id: 'a', username: 'alice', nickname: 'Alice', role: 'member' },
+                },
+            }),
+        )
+        await page.route('**/api/v1/home-shortcuts', async (route) => {
+            if (route.request().method() === 'GET') {
+                if (++reads === 1)
+                    await new Promise<void>((resolve) => {
+                        releaseDownload = resolve
+                    })
+                if (reads === 4) {
+                    await new Promise<void>((resolve) => {
+                        failDownload = resolve
+                    })
+                    return route.fulfill({ status: 503, json: {} })
+                }
+                return route.fulfill({ json: remote })
+            }
+            const patch = route.request().postDataJSON() as ShortcutSnapshot
+            if (remote.revision === 1)
+                await new Promise<void>((resolve) => {
+                    releaseUpload = resolve
+                })
+            expect(patch.revision).toBe(remote.revision)
+            remote = { ...patch, revision: remote.revision + 1 }
+            await route.fulfill({ json: { ...remote, conflict: false } })
+        })
+        await page.goto('/')
+        await signIn(page, 'alice')
+        await expect.poll(() => !!releaseDownload).toBe(true)
+        await page.evaluate(() => window.dispatchEvent(new Event('online')))
+        await page.clock.fastForward(200)
+        releaseDownload?.()
+        await expect(shortcuts(page)).toHaveText(['新增文档'])
+        await page.clock.fastForward(500)
+        const engine = home(page).getByRole('combobox', { name: '搜索引擎' })
+        await engine.selectOption('bing')
+        await expect.poll(() => !!releaseUpload).toBe(true)
+        await engine.selectOption('duckduckgo')
+        await expect(engine).toHaveValue('duckduckgo')
+        releaseUpload?.()
+        await expect
+            .poll(() =>
+                page.evaluate(() => {
+                    const key = Object.keys(localStorage).find(
+                        (key) => key.startsWith('aye.home.shortcuts.space:') && !key.endsWith(':guest'),
+                    )
+                    return key && JSON.parse(localStorage.getItem(key)!)
+                }),
+            )
+            .toMatchObject({ revision: 3, pending: false, searchEngine: 'duckduckgo' })
+        expect(remote.searchEngine).toBe('duckduckgo')
+        expect(remote.revision).toBe(3)
+        expect(reads).toBe(3)
+        // 恢复连接时仍在等待的请求若失败，应立即补一次，不等下轮定时同步。
+        const reconnect = () => page.evaluate(() => window.dispatchEvent(new Event('online')))
+        await reconnect()
+        await expect.poll(() => !!failDownload).toBe(true)
+        await reconnect()
+        await page.clock.fastForward(200)
+        remote = { ...remote, revision: 4, searchEngine: 'google' }
+        failDownload?.()
+        await expect(engine).toHaveValue('google')
+        expect(reads).toBe(5)
+    },
+)
+
+test(
     'workbench preferences sync across devices and preserve offline edits for the original account',
     {
         tag: ['@home.shortcuts', '@account.sync'],

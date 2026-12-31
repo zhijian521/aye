@@ -1005,6 +1005,18 @@ test('direct scenario selection, consumers and the parent suite stay reachable',
     assert.deepEqual(zoom.reasons[0].modules, ['settings.zoom'])
     assert.match('window-zoom.spec.ts scenario @settings.zoom', new RegExp(playwrightGrep(['settings'])))
     assert.equal(selectChecks(['app/src/contracts/reminders.ts']).server, true)
+    const workbench = selectChecks(['app/src/features/workbench/workbench-sync.ts'])
+    assert.deepEqual(workbench.reasons[0].modules, ['home.shortcuts.sync', 'bookmarks.sync'])
+    assert.deepEqual(workbench.web, [
+        'account.sync',
+        'agent.assistant',
+        'bookmarks',
+        'home.composer',
+        'home.shortcuts.sync',
+        'shell',
+    ])
+    assert.equal(workbench.windows, true)
+    assert.equal(workbench.server, true)
     for (const path of [
         'app/src/contracts/home-shortcuts.ts',
         'server/src/modules/home-shortcuts/routes.ts',
@@ -1473,6 +1485,15 @@ test('logic tests run without a browser and stay registered with their modules',
         }
     }
     const catalog = browserCatalog('1')
+    const workbenchLogic = new RegExp(logicGrep(['bookmarks.sync']))
+    const workbenchBrowser = new RegExp(browserGrep(['bookmarks.sync'], ['bookmarks.sync']))
+    for (const tags of ['@logic @bookmarks.sync', '@bookmarks.sync @logic']) {
+        const title = 'home-sync.spec.ts disposal ' + tags
+        assert.match(title, workbenchLogic)
+        assert.doesNotMatch(title, workbenchBrowser)
+    }
+    assert.match('home-sync.spec.ts resume @bookmarks.sync', workbenchBrowser)
+    assert.doesNotMatch('home-sync.spec.ts resume @bookmarks.sync', workbenchLogic)
     const rows = catalog.filter((row) => new RegExp(logicGrep(['fantasy.goals'])).test(row.title))
     for (const web of ['full', ['fantasy.goals', 'calendar.dates']]) {
         const selected = new RegExp(browserGrep(web))

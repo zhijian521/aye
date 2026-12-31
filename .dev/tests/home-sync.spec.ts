@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { effectScope, ref } from 'vue'
 import { minimumViewport } from './fixtures/desktop-viewport'
 import { installNoteReads } from './fixtures/desktop-notes'
 import { addBookmark, bookmarks, home, navigation, signIn } from './fixtures/home'
@@ -394,6 +395,224 @@ test(
     },
 )
 
+test(
+    'workbench disposal retires shared retries and queued icons before late replies',
+    { tag: ['@logic', '@bookmarks', '@bookmarks.sync', '@home.shortcuts.sync'] },
+    async () => {
+        const { createWorkspace } = await import('../../app/src/shared/workspace')
+        const { useWorkbenchSync } = await import('../../app/src/features/workbench/workbench-sync')
+        const scope = effectScope()
+        const writes: unknown[] = []
+        const workspace = createWorkspace(async <T>(req: Record<string, unknown>) => {
+            if (req.op === 'select') return { id: 'alice', owner: 'alice', lease: '1', settings: {} } as T
+            if (req.op === 'writeObject') writes.push(req.kind)
+            const data =
+                req.kind === 'bookmarks' ? { bookmarks: [], pending: [] } : { ids: null, revision: 0, pending: false }
+            return { data, version: 1 } as T
+        })
+        await workspace.select('resume')
+        let release!: () => void
+        const slow = new Promise<void>((resolve) => {
+            release = resolve
+        })
+        let lists = 0
+        let preferences = 0
+        let icons = 0
+        const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+        Object.defineProperty(globalThis, 'window', { value: new EventTarget(), configurable: true })
+        try {
+            const sync = scope.run(() =>
+                useWorkbenchSync(
+                    workspace,
+                    ref({ owner: 'alice', session: 1 }),
+                    {
+                        serviceOrigin: ref('https://workspace.example.test'),
+                        workspaceOwner: ref('alice'),
+                        bookmarks: () => ({
+                            async load() {
+                                lists++
+                                await slow
+                                return [{ id: randomUUID(), title: '迟到的结果', url: 'https://example.org/' }]
+                            },
+                            save: async () => {
+                                throw new Error('unexpected upload')
+                            },
+                        }),
+                        homeShortcuts: () => ({
+                            async load() {
+                                preferences++
+                                await slow
+                                return { revision: 1, ids: ['action-note'] }
+                            },
+                            save: async () => {
+                                throw new Error('unexpected upload')
+                            },
+                        }),
+                        async bookmarkIcon() {
+                            icons++
+                            await slow
+                            return 'late icon'
+                        },
+                    },
+                    () => {},
+                ),
+            )!
+            const requests = Array.from({ length: 6 }, (_, i) => sync.bookmarkIcons.value(i + '.example.org'))
+            await expect.poll(() => [lists, preferences, icons]).toEqual([1, 1, 4])
+            const retry = sync.workbenchSync.value.retry()
+            scope.stop()
+            release()
+            await retry
+            expect(await Promise.all(requests)).toEqual(Array(6).fill(undefined))
+            expect([lists, preferences, icons]).toEqual([1, 1, 4])
+            expect(writes).toEqual([])
+            expect(sync.workbenchSync.value.lastSynced).toBe(0)
+        } finally {
+            release()
+            scope.stop()
+            if (previous) Object.defineProperty(globalThis, 'window', previous)
+            else Reflect.deleteProperty(globalThis, 'window')
+        }
+    },
+)
+
+function installDesktopWorkspace(origin: string) {
+    localStorage.setItem('aye.account.service-origin', origin)
+    Object.assign(window, {
+        isTauri: true,
+        __TAURI_INTERNALS__: {
+            metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+            transformCallback: () => 1,
+            invoke: async (command: string, args: { request: unknown }) =>
+                ['workspace_data', 'request_aye_account'].includes(command)
+                    ? Reflect.get(window, 'testWorkspace')(command, args.request)
+                    : command === 'plugin:event|listen'
+                      ? 1
+                      : false,
+        },
+    })
+}
+
+test(
+    'workbench resume ignores the previous download and unchanged bookmarks do not rewrite the local copy',
+    { tag: ['@bookmarks', '@bookmarks.sync', '@home.shortcuts.sync', '@account.sync'] },
+    async ({ page }) => {
+        const origin = 'https://workspace.example.test'
+        const owner = JSON.stringify([origin, 'alice'])
+        const saved = { id: randomUUID(), title: '已保存', url: 'https://example.org/', folderPath: ['工作'] }
+        const objects = new Map<string, { version: number; data: unknown }>()
+        objects.set('bookmarks', { version: 7, data: { bookmarks: [saved], pending: [] } })
+        const writes: Bookmark[][] = []
+        let localReads = 0
+        let downloads = 0
+        let preferences = 0
+        let remote = saved
+        let release: (() => void) | undefined
+        await page.exposeFunction(
+            'testWorkspace',
+            async (
+                command: string,
+                req: {
+                    op: string
+                    kind: string
+                    operation: string
+                    settings: Record<string, boolean>
+                    version: number
+                    data: { bookmarks: Bookmark[] }
+                },
+            ) => {
+                if (command === 'request_aye_account') {
+                    const ok = (data: unknown) => ({ status: 200, data })
+                    if (req.operation === 'login')
+                        return ok({
+                            user: { id: 'alice', username: 'alice', nickname: 'Alice', role: 'member' },
+                            token: 'a'.repeat(43),
+                        })
+                    if (req.operation === 'readHomeShortcuts') {
+                        preferences++
+                        return ok({ revision: 0, ids: null })
+                    }
+                    if (req.operation === 'readBookmarks') {
+                        const snapshot = remote
+                        if (++downloads === 2)
+                            await new Promise<void>((resolve) => {
+                                release = resolve
+                            })
+                        return ok({ bookmarks: [snapshot] })
+                    }
+                    return ok({})
+                }
+                if (req.op === 'select')
+                    return {
+                        id: 'alice',
+                        lease: 'alice',
+                        owner,
+                        settings: { notes: false, habits: false, todos: false, reminders: false, fantasy: false },
+                    }
+                if (req.op === 'board') return { revision: 0, projects: [] }
+                if (req.op === 'spaces')
+                    return {
+                        choices: [],
+                        backups: [],
+                        modules: [],
+                        bytes: 0,
+                        tasks: 0,
+                        archives: 0,
+                        pending: 0,
+                        downloaded: 0,
+                    }
+                if (req.op === 'preferences') return req.settings
+                if (req.op === 'readObject' && req.kind === 'bookmarks') localReads++
+                if (req.op === 'readObject') return objects.get(req.kind) ?? null
+                if (req.op === 'writeObject') {
+                    if (req.kind === 'bookmarks') writes.push(req.data.bookmarks)
+                    objects.set(req.kind, { version: req.version + 1, data: req.data })
+                    return req.version + 1
+                }
+                return null
+            },
+        )
+        await page.addInitScript(installDesktopWorkspace, origin)
+        await page.goto('/')
+        await expect(bookmarks(page).getByRole('button', { name: saved.title })).toBeVisible()
+        await signIn(page, 'alice')
+        const settled = () =>
+            page.evaluate((owner) => navigator.locks.request('aye.bookmarks:' + owner, () => {}), owner)
+        await expect.poll(() => downloads).toBe(1)
+        await settled()
+        expect(objects.get('bookmarks')?.version).toBe(7)
+        await page.getByRole('button', { name: '我的账号：alice' }).press('Enter')
+        const settings = page.getByRole('region', { name: '数据与同步' })
+        remote = { ...saved, title: '暂停前旧结果' }
+        await page.evaluate(() => window.dispatchEvent(new Event('online')))
+        await expect.poll(() => !!release).toBe(true)
+        try {
+            await settings.getByRole('button', { name: '暂停同步' }).press('Enter')
+            remote = { ...saved, folderPath: ['工作', '设计'] }
+            const before = preferences
+            await settings.getByRole('button', { name: '恢复同步' }).press('Enter')
+            await expect.poll(() => preferences).toBeGreaterThan(before)
+        } finally {
+            release?.()
+        }
+        await settled()
+        expect(writes).toEqual([[remote]])
+        expect(downloads).toBe(3)
+        expect(objects.get('bookmarks')?.version).toBe(8)
+        const beforePoll = localReads
+        await page.evaluate(() => {
+            window.dispatchEvent(new Event('online'))
+            window.dispatchEvent(new Event('focus'))
+        })
+        await expect.poll(() => downloads).toBe(4)
+        await settled()
+        expect(localReads - beforePoll).toBe(1)
+        expect(objects.get('bookmarks')?.version).toBe(8)
+        await page.getByRole('button', { name: '工作台', exact: true }).press('Enter')
+        await expect(bookmarks(page).getByRole('button', { name: saved.title })).toBeVisible()
+    },
+)
+
 for (const paused of [true, false])
     test(
         'desktop service change protects notes when ' + (paused ? 'paused' : 'the old service recovers'),
@@ -487,22 +706,7 @@ for (const paused of [true, false])
                     return null
                 },
             )
-            await page.addInitScript((origin) => {
-                localStorage.setItem('aye.account.service-origin', origin)
-                Object.assign(window, {
-                    isTauri: true,
-                    __TAURI_INTERNALS__: {
-                        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-                        transformCallback: () => 1,
-                        invoke: async (command: string, args: { request: unknown }) =>
-                            ['workspace_data', 'request_aye_account'].includes(command)
-                                ? Reflect.get(window, 'testWorkspace')(command, args.request)
-                                : command === 'plugin:event|listen'
-                                  ? 1
-                                  : false,
-                    },
-                })
-            }, origin)
+            await page.addInitScript(installDesktopWorkspace, origin)
             await page.goto('/')
             await expect(home(page).getByRole('button', { name: /^离线笔记/ })).toBeVisible()
             await signIn(page, 'alice')

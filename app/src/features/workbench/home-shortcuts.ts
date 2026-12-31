@@ -9,8 +9,8 @@ import {
 } from '../../contracts/home-shortcuts'
 import { t } from '../../localization'
 import { moduleStorage, type Workspace } from '../../shared/workspace'
+import type { WorkbenchSession } from './workbench-sync'
 
-type Session = { owner: string; session: number }
 type Layout = ShortcutSnapshot & { pending: boolean }
 const empty: Layout = { revision: 0, ids: null, pending: false }
 const sameIds = (left: Layout['ids'], right: Layout['ids']) =>
@@ -34,13 +34,12 @@ function validSnapshot(data: ShortcutSnapshot) {
 
 export function useHomeShortcuts(
     workspace: Workspace | undefined,
-    webOwner: Readonly<Ref<string | undefined>>,
-    session: Readonly<Ref<Session | undefined>>,
+    owner: Readonly<Ref<string | undefined>>,
+    session: Readonly<Ref<WorkbenchSession | undefined>>,
     connect: (generation: number) => HomeShortcutsApi,
 ) {
-    const scope = computed(() => (workspace ? workspace.current.value : (webOwner.value ?? null)))
-    const owner = computed(() => (workspace ? workspace.current.value?.owner : webOwner.value))
-    const webKey = computed(() => `aye.home.shortcuts.space:${webOwner.value ?? 'guest'}`)
+    const scope = computed(() => (workspace ? workspace.current.value : (owner.value ?? null)))
+    const webKey = computed(() => `aye.home.shortcuts.space:${owner.value ?? 'guest'}`)
     const storage = workspace && moduleStorage(workspace, 'shortcuts', () => empty)
     const layout = shallowRef(empty)
     const guestSidebarOpen = ref(true)
@@ -49,10 +48,9 @@ export function useHomeShortcuts(
     const preferenceError = ref('')
     const syncError = ref('')
     const conflict = ref(false)
-    const syncing = ref(false)
+    const pendingSync = shallowRef<Promise<void>>()
     const lastSynced = ref(0)
     let generation = 0
-    let runId = 0
     let retry = false
     let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -93,7 +91,9 @@ export function useHomeShortcuts(
 
     function schedule(delay: number) {
         clearTimeout(timer)
-        if (session.value && ready.value && !conflict.value) timer = setTimeout(() => void sync(), delay)
+        if (!session.value || !ready.value || conflict.value) return
+        if (pendingSync.value) retry = true
+        else timer = setTimeout(() => void sync(), delay)
     }
 
     async function load() {
@@ -124,7 +124,7 @@ export function useHomeShortcuts(
             const next = { ...copy, ...patch, pending }
             return samePreferences(copy, next) ? copy : next
         })
-        schedule(0)
+        if (saved.pending) schedule(0)
         return saved
     }
 
@@ -140,16 +140,19 @@ export function useHomeShortcuts(
 
     async function sync(resolve?: 'local' | 'cloud') {
         const auth = session.value
+        if (pendingSync.value) return pendingSync.value
         if (!auth || auth.owner !== owner.value || !ready.value || (conflict.value && !resolve)) return
-        if (syncing.value) {
-            retry = true
-            return
-        }
-        const id = ++runId
-        const current = () => id === runId && session.value === auth
-        syncing.value = true
+        clearTimeout(timer)
+        pendingSync.value = synchronize(auth, resolve)
+        return pendingSync.value
+    }
+
+    async function synchronize(auth: WorkbenchSession, resolve?: 'local' | 'cloud') {
+        const id = generation
+        const current = () => id === generation && session.value === auth
         try {
             const start = await access(undefined, current)
+            if (!current()) return
             const api = connect(auth.session)
             let remote = await api.load()
             if (!current()) return
@@ -176,7 +179,6 @@ export function useHomeShortcuts(
             await access((copy) => {
                 if (copy.revision > remote.revision && copy.revision !== start.revision) return copy
                 if (!samePreferences(copy, start) || copy.pending !== start.pending) {
-                    retry = true
                     // A newer edit can build on an acknowledgement of our own previous edit.
                     return upload && copy.revision !== remote.revision ? { ...copy, revision: remote.revision } : copy
                 }
@@ -185,9 +187,11 @@ export function useHomeShortcuts(
                 return { revision, ids, searchEngine, sidebarOpen, pending: false }
             }, current)
             if (current()) {
+                // 成功的下载已覆盖同期重连。若仍有新编辑，或重连时旧请求失败，则尽快补一次。
+                retry = layout.value.pending
                 conflict.value = false
                 syncError.value = ''
-                lastSynced.value = Date.now()
+                if (!retry) lastSynced.value = Date.now()
             }
         } catch (cause) {
             if (current())
@@ -198,22 +202,27 @@ export function useHomeShortcuts(
                 )
         } finally {
             if (current()) {
-                syncing.value = false
+                pendingSync.value = undefined
                 schedule(retry ? 100 : 60_000)
                 retry = false
             }
         }
     }
 
+    function resetSync() {
+        clearTimeout(timer)
+        pendingSync.value = undefined
+        conflict.value = retry = false
+        syncError.value = ''
+        lastSynced.value = 0
+    }
     watch(
         scope,
         (space) => {
             generation++
-            runId++
-            clearTimeout(timer)
-            ready.value = syncing.value = conflict.value = retry = false
-            error.value = syncError.value = preferenceError.value = ''
-            lastSynced.value = 0
+            resetSync()
+            ready.value = false
+            error.value = preferenceError.value = ''
             layout.value = empty
             if (space !== undefined) void load()
         },
@@ -222,10 +231,7 @@ export function useHomeShortcuts(
     watch(
         session,
         () => {
-            runId++
-            syncing.value = conflict.value = retry = false
-            syncError.value = ''
-            lastSynced.value = 0
+            resetSync()
             schedule(100)
         },
         { flush: 'sync' },
@@ -239,8 +245,8 @@ export function useHomeShortcuts(
     window.addEventListener('storage', readOtherTab)
     onScopeDispose(() => {
         generation++
-        runId++
-        clearTimeout(timer)
+        ready.value = false
+        resetSync()
         window.removeEventListener('focus', reconnect)
         window.removeEventListener('online', reconnect)
         window.removeEventListener('storage', readOtherTab)
@@ -260,7 +266,7 @@ export function useHomeShortcuts(
         sync,
         syncError,
         conflict,
-        syncing,
+        syncing: computed(() => !!pendingSync.value),
         lastSynced,
     }
 }

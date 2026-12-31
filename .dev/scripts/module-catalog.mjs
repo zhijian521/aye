@@ -48,7 +48,7 @@ export const moduleCatalog = [
   home('home.shortcuts', '快捷入口', ['home.ts', 'WorkbenchDashboard.vue', '/app/src/app/pages.ts', ...homeTiles], '检查常用操作、各导航分组和桌面端可用性，核对长按与键盘排序、顺序保存和页面跳转。', {
     consumers: ['shell', 'account.sync', 'bookmarks', 'habits', 'fantasy.navigation', 'agent.sidebar', 'settings.general'], checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
   }),
-  home('home.shortcuts.sync', '工作台偏好同步', ['home-shortcuts.ts', '/app/src/contracts/home-shortcuts.ts', '/server/src/modules/home-shortcuts/', '/server/migrations/021_workbench_preferences.sql'], '检查搜索引擎、快捷入口与手动导航状态的跨设备同步，覆盖离线、冲突和空间隔离。', {
+  home('home.shortcuts.sync', '工作台偏好同步', ['workbench-sync.ts', 'home-shortcuts.ts', '/app/src/contracts/home-shortcuts.ts', '/server/src/modules/home-shortcuts/', '/server/migrations/021_workbench_preferences.sql'], '检查搜索引擎、快捷入口与手动导航状态的跨设备同步，覆盖离线、冲突和空间隔离。', {
     files: ['home-shortcuts-sync'], level: 4, docs: ['docs/standards/local-first.md'], consumers: ['home.shortcuts', 'account.sync', 'settings.search', 'shell', 'server.api'], checks: ['web:home.shortcuts.sync', 'web:account.sync', 'web:shell', 'server', 'windows'],
   }),
   home('home-tasks', '今日待办', ['/app/src/features/project-todos/use-today-tasks.ts'], '改期或完成规则联测待办日程和日历。', {
@@ -62,7 +62,7 @@ export const moduleCatalog = [
     'BookmarkCard.vue', 'BookmarkSiteIcon.vue', 'bookmark-icons.ts', 'bookmark-import.ts', ...homeTiles,
   ], '图标抓取、云端协议和权限变化联测服务端。', { files: ['bookmarks'], consumers: ['home', 'server.api'] }),
 
-  bookmarks('bookmarks.sync', '书签存储与同步', ['use-bookmarks.ts','bookmark-tools.ts'],
+  bookmarks('bookmarks.sync', '书签存储与同步', ['workbench-sync.ts', 'use-bookmarks.ts', 'bookmark-tools.ts'],
     '验证多设备同步、容量冲突和账号隔离。', { level: 4, tags: ['bookmarks'], checks: ['web:bookmarks'], consumers: ['account.sync'] }),
 
   todos('todos', '待办清单与项目', ['', 'todo-queries.ts', 'todo-actions.ts'], '共用操作联测日历和首页，契约联测服务端。工作台查询验证空间、撤权和字段范围。', {
@@ -288,12 +288,12 @@ for (const entry of moduleCatalog) {
 
 // 含 @logic 用例的文件。这类用例直接调用源码，不使用页面，由 npm run test:logic -- <模块 ID> 运行。
 export const logicSpecs = [
-  'earnings-ledger', 'economy', 'fantasy-tools', 'goals', 'habit-contract', 'note-catalog', 'overview',
+  'earnings-ledger', 'economy', 'fantasy-tools', 'goals', 'habit-contract', 'home-sync', 'note-catalog', 'overview',
   'project-todo-contract', 'recognition', 'reminder-schedule', 'task-dates', 'theme',
 ]
 // 拥有逻辑用例的模块。指定或自动选中这些模块时，先运行不经浏览器的逻辑用例。
-const logicModules = ['calendar.dates', 'fantasy.alarm', 'fantasy.backup', 'fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview',
-  'fantasy.recognition', 'habits.sync', 'notes.tree', 'reminders', 'settings.appearance', 'todos']
+const logicModules = ['bookmarks.sync', 'calendar.dates', 'fantasy.alarm', 'fantasy.backup', 'fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview',
+  'fantasy.recognition', 'habits.sync', 'home.shortcuts.sync', 'notes.tree', 'reminders', 'settings.appearance', 'todos']
 export const moduleById = new Map(moduleCatalog.map(entry => [entry.id, entry]))
 for (const id of logicModules) moduleById.get(id).checks.push('logic:' + id)
 

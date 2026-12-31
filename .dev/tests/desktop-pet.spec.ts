@@ -118,30 +118,75 @@ test('one pet switch enables external keys on startup and ignores retired prefer
 })
 
 test('the 112px cat keeps a clear outline and legible whiskers while breathing', async ({ page }) => {
+    await page.clock.install({ time: 0 })
+    await page.clock.pauseAt(12000)
     await page.setViewportSize(canvas)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/pet.html')
     await expect(page.locator('.pet svg')).toHaveCSS('filter', 'none')
     await expect(page.locator('.outline')).toHaveCount(3)
     for (const outline of await page.locator('.outline').all()) await expect(outline).toBeVisible()
-    const measure = (time: number) =>
-        page.locator('.whiskers').evaluate((path: SVGPathElement, ms) => {
-            for (const animation of document.getAnimations()) {
-                animation.pause()
-                animation.currentTime = ms
-            }
+    const measure = () =>
+        page.locator('.whiskers').evaluate((path: SVGPathElement) => {
             const matrix = path.getScreenCTM()!
             const stroke = parseFloat(getComputedStyle(path).strokeWidth)
             return { height: path.getBoundingClientRect().height, stroke: stroke * matrix.d }
-        }, time)
-    const rest = await measure(0)
+        })
+    const rest = await measure()
     // 静置时两次绘制之间保持同一姿势，避免随显示器刷新率反复重绘。
-    expect(await measure(50)).toEqual(rest)
-    const inhale = await measure(2000)
+    expect(
+        await page.evaluate(() => document.getAnimations().some((a) => a.effect?.getTiming().iterations === Infinity)),
+    ).toBe(false)
+    await page.clock.runFor(50)
+    expect(await measure()).toEqual(rest)
+    await page.clock.runFor(1950)
+    const inhale = await measure()
     expect(rest.stroke).toBeGreaterThanOrEqual(0.5)
     expect(inhale.height).toBeGreaterThan(rest.height)
+    await page.clock.runFor(1750)
+    await expect(page.locator('.eyes')).toHaveCSS('animation-name', 'blink')
+    await expect(page.locator('.eyes')).toHaveCSS('animation-iteration-count', '1')
+    await page.clock.runFor(250)
+    expect(await measure()).toEqual(rest)
+    await expect(page.locator('.eyes')).toHaveCSS('animation-name', 'none')
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(page.locator('.cat')).toHaveCSS('animation-name', 'none')
+    await expect(page.locator('.cat')).toHaveCSS('transform', 'none')
+    await page.clock.runFor(5200)
+    await expect(page.locator('.cat')).not.toHaveAttribute('style', /--breath/)
+    await expect(page.locator('.eyes')).not.toHaveAttribute('data-blink')
+})
+
+test('the idle pose follows desktop samples, pauses while hidden and restarts without a queued blink', async ({
+    page,
+}) => {
+    await page.clock.install({ time: 0 })
+    await page.clock.pauseAt(12000)
+    const { cat, setGaze } = await openCat(page)
+    const torso = cat.locator('.cat')
+    const eyes = cat.locator('.eyes')
+    const hide = (hidden: boolean) =>
+        page.evaluate((value) => {
+            Object.defineProperty(document, 'hidden', { configurable: true, value })
+            document.dispatchEvent(new Event('visibilitychange'))
+        }, hidden)
+
+    setGaze([-3, 1, true, 0, 'rest'])
+    await page.clock.fastForward(3000)
+    await expect(cat).toHaveAttribute('data-mood', 'sleeping')
+    await expect(torso).toHaveCSS('--breath', '1')
+    await page.clock.fastForward(750)
+    await expect(torso).toHaveCSS('--breath', '0.75')
+    await expect(eyes).not.toHaveAttribute('data-blink')
+    await hide(true)
+    await page.clock.fastForward(5200)
+    await expect(torso).not.toHaveAttribute('style', /--breath/)
+    setGaze([-3, 1, false, 0, 'rest'])
+    await hide(false)
+    await expect(cat).toHaveAttribute('data-mood', 'waking')
+    await expect(torso).toHaveAttribute('style', /--breath/)
+    await page.clock.fastForward(700)
+    await expect(cat).toHaveAttribute('data-mood', 'awake')
+    await expect(eyes).not.toHaveAttribute('data-blink')
 })
 
 test('idle looks yield to movement, sleep and drag take priority over incidental actions', () => {

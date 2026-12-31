@@ -291,11 +291,9 @@ body {
         --offset: 0%;
     }
     .cat {
-        /* 胸口全程只移动约两像素，分步绘制避免静置时每帧重绘整只猫。 */
-        animation: breathe 4s steps(16) infinite;
         transform: scale(
-            calc(1 - 0.007 * var(--breath) - 0.025 * var(--lift)),
-            calc(1 + 0.023 * var(--breath) + 0.045 * var(--lift))
+            calc(1 - 0.007 * var(--inhale, var(--breath)) - 0.025 * var(--lift)),
+            calc(1 + 0.023 * var(--inhale, var(--breath)) + 0.045 * var(--lift))
         );
         transition: --lift 220ms ease-out;
     }
@@ -376,8 +374,8 @@ body {
     .eyes {
         transform: scaleY(var(--lid));
     }
-    [data-mood='awake'] .eyes {
-        animation: blink 5.2s steps(6) infinite;
+    [data-mood='awake'] .eyes[data-blink] {
+        animation: blink 208ms steps(6);
     }
     .eye {
         transform-origin: 512px 436px;
@@ -445,7 +443,6 @@ body {
     }
     [data-mood='sleeping'] .cat {
         --lift: -1;
-        animation-duration: 6s;
         transition-duration: 850ms;
     }
     [data-mood='sleeping'] .face {
@@ -466,12 +463,14 @@ body {
         transition-duration: 350ms;
     }
 
+    .pet[aria-expanded='false']:active .cat,
+    .pet:is([data-mood='carried'], [data-mood='landing']) .cat {
+        --inhale: 0;
+    }
     .pet[aria-expanded='false']:active .cat {
-        animation: none;
         --lift: -0.65;
     }
     button[data-mood='carried'] .cat {
-        animation: none;
         --lift: 1;
         transition-duration: 100ms;
     }
@@ -530,19 +529,12 @@ body {
         --lift: 0;
     }
 }
-@keyframes breathe {
-    50% {
-        --breath: 1;
-    }
-}
 @keyframes blink {
     0%,
-    68%,
-    72%,
     100% {
         --lid: 1;
     }
-    70% {
+    50% {
         --lid: 0.06;
     }
 }

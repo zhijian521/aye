@@ -30,9 +30,12 @@ const cat = document.querySelector<HTMLButtonElement>('.pet')!
 cat.innerHTML = artwork
 const keyboard = createKeyboard(cat)
 const pupils = cat.querySelectorAll<SVGGElement>('.pupils')
+const torso = cat.querySelector<SVGGElement>('.cat')!
+const eyes = cat.querySelector<SVGGElement>('.eyes')!
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 let reduced = motion.matches
-const updateRest = isDesktopRuntime() ? installReactions(cat, motion) : undefined
+const desktop = isDesktopRuntime()
+const updateRest = desktop ? installReactions(cat, motion) : undefined
 let behavior = new PetBehavior(performance.now())
 let press: { id: number; x: number; y: number; offset: number[] } | undefined
 let dragged = false
@@ -91,6 +94,22 @@ let previous: [number, number] | undefined
 let sampling = false
 let generation = 0
 let lastPose = ''
+let awakeSince = performance.now()
+
+// WebView2 即使用 steps() 也会每帧重算无限动画。跟随采样，只写入变化的姿势。
+function idlePose(now: number) {
+    const { mood } = behavior
+    const period = mood === 'sleeping' ? 6000 : 4000
+    const step = Math.floor(((now % period) / period) * 32)
+    const breath = String(1 - Math.abs(step - 16) / 16)
+    if (torso.style.getPropertyValue('--breath') !== breath) torso.style.setProperty('--breath', breath)
+
+    if (mood !== 'awake') awakeSince = now
+    // 保留原来每轮 68% 处的一次眨眼，留出足够时间播完 208ms 的短动画。
+    const phase = (now - awakeSince) % 5200
+    eyes.toggleAttribute('data-blink', phase >= 3536 && phase < 4000)
+}
+
 function render(moved = false) {
     const { mood, action, near, tucked } = behavior
     const pose = [mood, action, near, tucked].join('/')
@@ -114,15 +133,22 @@ async function sample() {
     const current = generation
     let delay = 150
     try {
+        if (!desktop) {
+            idlePose(performance.now())
+            delay = 125
+            return
+        }
         const [x, y, idle, dock, activity] = await petWindow.gaze(!previous)
         if (current === generation && !reduced && !document.hidden) {
+            const now = performance.now()
             const moved = previous?.[0] !== x || previous[1] !== y
             previous = [x, y]
             if (!idle && (typeof activity === 'object' || (activity === 'input' && !moved))) {
-                behavior.wakeForKey(performance.now())
+                behavior.wakeForKey(now)
             }
-            behavior.update(performance.now(), Math.hypot(x, y), moved, idle && !cat.hasAttribute('data-key'), dock)
-            updateRest?.(idle, performance.now())
+            behavior.update(now, Math.hypot(x, y), moved, idle && !cat.hasAttribute('data-key'), dock)
+            updateRest?.(idle, now)
+            idlePose(now)
             render(moved)
             if (pawsBusy()) {
                 releasePaws()
@@ -150,8 +176,25 @@ async function sample() {
     }
 }
 
+function restart() {
+    generation++
+    previous = undefined
+    awakeSince = performance.now()
+    eyes.removeAttribute('data-blink')
+    torso.style.removeProperty('--breath')
+    releasePaws()
+    void sample()
+}
+document.addEventListener('visibilitychange', restart)
+motion.addEventListener('change', (event) => {
+    reduced = event.matches
+    behavior = new PetBehavior(performance.now())
+    restart()
+    render(true)
+})
+
 render()
-if (isDesktopRuntime()) {
+if (desktop) {
     const keys = petKeyChannel()
     keys?.addEventListener('message', ({ data }) => {
         if (data === null) {
@@ -169,20 +212,6 @@ if (isDesktopRuntime()) {
     window.addEventListener('pagehide', () => keys?.close(), { once: true })
     const menu = installPawMenu(cat, () => !press)
     createApp(PetBubble, { cat }).mount('#pet-notice')
-    function restart() {
-        generation++
-        previous = undefined
-        releasePaws()
-        void sample()
-    }
-    document.addEventListener('visibilitychange', restart)
-    motion.addEventListener('change', (event) => {
-        reduced = event.matches
-        behavior = new PetBehavior(performance.now())
-        restart()
-        render(true)
-    })
-    void sample()
     cat.addEventListener('pointerdown', (event) => {
         if (menu.active || event.button !== 0 || !event.isPrimary) return
         behavior.clearStroke()
@@ -245,3 +274,4 @@ if (isDesktopRuntime()) {
         }
     })
 }
+void sample()

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { unformatted } from '../scripts/format.mjs'
+import { formatCache, unformatted } from '../scripts/format.mjs'
 
 import { fingerprint, record, reusable } from '../scripts/frontend-build.mjs'
-import { checkFiles, styleProblems } from '../scripts/style-check.mjs'
+import { checkFiles, styleProblems, withFormatFiles } from '../scripts/style-check.mjs'
 import {
     browserGrep,
     jobOutputs,
@@ -93,7 +93,10 @@ function* businessTests(suites, parents = []) {
     }
 }
 
+// 归属断言共用同一份只读清单。两种模式各自从 Playwright 取一次，不跨进程复用。
+const catalogs = new Map()
 function browserCatalog(mode) {
+    if (catalogs.has(mode)) return catalogs.get(mode)
     const output = execFileSync(
         process.execPath,
         [
@@ -110,7 +113,9 @@ function browserCatalog(mode) {
             env: { ...process.env, AYE_E2E_DEV: mode },
         },
     )
-    return [...businessTests(JSON.parse(output).suites)]
+    const catalog = [...businessTests(JSON.parse(output).suites)]
+    catalogs.set(mode, catalog)
+    return catalog
 }
 
 test('production and development catalogs cover every module and spec without losing shared scenarios', () => {
@@ -1279,6 +1284,111 @@ test('the format check rewrites sources with Prettier and leaves ignored files a
         assert.deepEqual(await unformatted([file]), [])
     } finally {
         rmSync(probe, { force: true })
+    }
+})
+
+test('format hooks check only the staged text and rules, even for missing or partly edited files', async () => {
+    const cwd = mkdtempSync(resolve(tmpdir(), 'aye format files-'))
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')))
+    const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: 'pipe' })
+    const write = (file, source) => writeFileSync(resolve(cwd, file), source)
+    const good = "const value = 'abc'\n"
+    const bad = 'const value = "abc"  \n'
+    try {
+        git('init', '--quiet')
+        git('config', 'core.autocrlf', 'true')
+        write('.prettierrc.json', readFileSync(resolve(repositoryRoot, '.prettierrc.json')))
+        write('.prettierignore', 'ignore.ts\n')
+        write('通过.ts', good)
+        write('未通过.ts', bad)
+        write('已移走.ts', bad)
+        write('ignore.ts', 'const  n=1\n')
+        git('add', '--all')
+        const tree = git('write-tree')
+        write('通过.ts', bad)
+        write('未通过.ts', good)
+        write('.prettierignore', '*.ts\n')
+        write('.prettierrc.json', 'invalid')
+        unlinkSync(resolve(cwd, '已移走.ts'))
+        let snapshot
+        await withFormatFiles(
+            true,
+            async (files, base) => {
+                snapshot = base
+                const expected = ['已移走.ts', '未通过.ts']
+                assert.deepEqual(
+                    checkFiles(files, base)
+                        .map((line) => line.split('：')[0])
+                        .sort(),
+                    expected,
+                )
+                assert.deepEqual((await unformatted(files, { base })).sort(), expected)
+            },
+            { cwd, env },
+        )
+        assert.equal(existsSync(snapshot), false)
+        assert.equal(git('write-tree'), tree)
+        assert.equal(readFileSync(resolve(cwd, '通过.ts'), 'utf8'), bad)
+        assert.equal(existsSync(resolve(cwd, '已移走.ts')), false)
+    } finally {
+        rmSync(cwd, { recursive: true, force: true })
+    }
+})
+
+test('format reuse requires stable content, path, formatter and configuration', async () => {
+    const temp = mkdtempSync(resolve(tmpdir(), 'aye-format-'))
+    const path = resolve(temp, 'cache.json')
+    const file = '.dev/tests/format-cache-' + process.pid + '.ts'
+    const probe = resolve(repositoryRoot, file)
+    const clean = "const value = 'abc'\n"
+    const dirty = 'const value = "abc"\n'
+    writeFileSync(probe, clean, { flag: 'wx' })
+    try {
+        const cold = formatCache(path)
+        assert.deepEqual(await unformatted([file, 'server/package.json'], { cache: cold }), [])
+        assert.equal(cold.hits, 0)
+        cold.save()
+        const saved = JSON.parse(readFileSync(path, 'utf8'))
+        assert.deepEqual(saved, [cold.digest(file, clean)])
+        assert.notEqual(saved[0], cold.digest('another.ts', clean))
+        assert.equal(
+            formatCache(path, () => {
+                throw new Error('missing input')
+            }),
+            undefined,
+        )
+        for (const input of [
+            '.prettierrc.json',
+            '.prettierignore',
+            'package-lock.json',
+            '.dev/scripts/format.mjs',
+            '.dev/scripts/style-check.mjs',
+        ]) {
+            const changed = formatCache(path, (name) =>
+                name === input ? 'changed' : readFileSync(resolve(repositoryRoot, name)),
+            )
+            assert.notEqual(changed.digest(file, clean), saved[0], input)
+        }
+        const warm = formatCache(path)
+        assert.deepEqual(await unformatted([file], { cache: warm }), [])
+        assert.equal(warm.hits, 1)
+        writeFileSync(probe, dirty)
+        const edited = formatCache(path)
+        assert.deepEqual(await unformatted([file], { cache: edited }), [file])
+        assert.equal(readFileSync(probe, 'utf8'), dirty)
+        assert.deepEqual(await unformatted([file], { cache: edited, write: true }), [file])
+        assert.equal(edited.verified.size, 0, '重排后需要再检查一次')
+        assert.deepEqual(await unformatted([file], { cache: edited }), [])
+        assert.equal(readFileSync(probe, 'utf8'), clean)
+        writeFileSync(path, '{')
+        const corrupt = formatCache(path)
+        assert.deepEqual(await unformatted([file], { cache: corrupt }), [])
+        assert.equal(corrupt.hits, 0)
+        corrupt.save()
+        assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), saved)
+    } finally {
+        rmSync(probe, { force: true })
+        rmSync(temp, { recursive: true, force: true })
     }
 })
 

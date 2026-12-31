@@ -36,7 +36,7 @@
 | 验证纯规则 | `npm run test:logic -- fantasy.goals calendar.dates`、`npm run test:dates`、`npm run test:notes`、`npm run test:reminders` | `test:logic` 按模块运行带 `@logic` 标签、不使用页面的用例，两秒左右完成，无需启动 Vite 或安装浏览器。其余三条是日期规则、笔记目录合并和闹钟调度的整组入口。 |
 | 检查源码 | `npm run check:source` | 应用与测试类型、导入边界、词表、选测映射、模块用例登记与文件格式。 |
 | 格式化源码 | `npm run format` | 用 [Prettier](../../.prettierrc.json)重排前端、用例、脚本和根目录配置：4 空格缩进、单引号、不加分号、行宽 120。改完代码运行一次，只写入格式有变化的文件。 |
-| 检查文件格式 | `npm run check:style` | 先用 Prettier 核对上述源码，再按 [.editorconfig](../../.editorconfig) 检查全部文本文件的换行、末尾换行、行尾空白和空格缩进。两项都纳入源码检查，提交时自动检查已暂存的文件。 |
+| 检查文件格式 | `npm run check:style` | 先按 [.editorconfig](../../.editorconfig) 检查全部文本文件的换行、末尾换行、行尾空白和空格缩进，再用 Prettier 核对上述源码。两项都纳入源码检查，提交时自动检查已暂存的文件。 |
 | 验证组件包 | `npm run test:package` | 生成 `app/dist-lib/`，验证消费端类型和组件行为。`npm run check` 合并源码与组件包检查。 |
 | 全量 Web 回归 | `npm run test:workbench` | 构建 `.dev/output/e2e/` 后跑全部 Playwright 用例，包含 `@production`。 |
 | 普通构建 | `npm run build:frontend`、`npm run build:lib` | 分别生成 `app/dist/` 和 `app/dist-lib/`；`npm run build` 同时构建两者。用 `npm run preview` 预览 `app/dist/`。 |
@@ -106,6 +106,9 @@ npm run verify
 - 指定的模块、任务追加检查与 Git 改动取并集。输出中的方括号标示代码归属，箭头右侧是实际检查。选择 `ui` 仍会保留所有路径要求的检查。没有改动也没有指定模块时，普通快测需显式指定模块。
 - 安装依赖后，`npm run verify -- --dry-run` 通过 Playwright 清单统计去重后的用例数，`npm run verify -- --list` 逐项列出，两者都不启动服务或浏览器。CI 在安装依赖前使用 `--dry-run --github-output`，只计算范围和四项任务开关。实际执行会打印各阶段的起止时间、耗时和退出码。
 - 本机源码检查为应用和用例[分别保存 TypeScript 增量信息](../../.dev/scripts/typecheck.mjs)，目录为 `node_modules/.cache/aye/`。编译器版本、Node 版本、配置或根锁文件变化时重新建立对应缓存。CI、`npm run typecheck` 及正式前端构建保留完整应用类型检查。组件包、浏览器测试与正式应用仍各自构建。
+- 本机[源码格式检查](../../.dev/scripts/format.mjs)和重排共用已通过的文件摘要。每次重新枚举文件，按路径、内容、配置和工具版本核对，写入后重新检查到稳定才记录。CI 和提交钩子不读写这份缓存。需要独立复核时运行 `node .dev/scripts/format.mjs --check --no-cache`。
+- 部分暂存时，提交钩子的两项格式检查只核对 Git 索引中的文件和格式配置。使用独立临时目录，检查结束即清理，不改动暂存区或工作区。修正后仍需重新暂存要提交的内容。
+- `test:scopes` 在单次进程内分别读取开发和生产用例清单，供各项归属断言复用。每次启动重新读取，实际用例照常运行。
 - 浏览器用例默认[减少动效并按用例分配进程](../../.dev/playwright/playwright.config.ts)。验证真实动效的用例在开头声明 `reducedMotion: 'no-preference'`，长按拖动等真实计时写明原因。新用例依赖请求顺序时，先等请求发出再进行下一步，不要依赖点击前的等待。
 - 自动范围依赖已登记的路径和调用关系。调整导入、业务契约或权限后，检查实际使用方是否已纳入。预览只做计划，不启动浏览器、不推送、不部署。
 

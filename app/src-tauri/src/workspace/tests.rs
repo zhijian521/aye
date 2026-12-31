@@ -328,7 +328,13 @@ fn note_reads_only_return_the_requested_part_in_the_active_space() {
     let mut bodies = serde_json::Map::new();
     let entries: Vec<_> = (0..7)
         .map(|i| {
-            let body = format!("笔记 {i}\0\n{}", "x".repeat(95000));
+            let body = match i {
+                1 => "aye:encrypted-note:2:once:salt:device:ticket:iv:sealed".into(),
+                2 => "aye:encrypted-note:2:short:header".into(),
+                3 => "aye:encrypted-note:1:a:b:c:d".into(),
+                4 => "aye:encrypted-note:2:once:salt:device:ticket:".into(),
+                _ => format!("笔记 {i}\0\n{}", "x".repeat(95000)),
+            };
             let hash = format!("{:x}", Sha256::digest(body.as_bytes()));
             bodies.insert(hash.clone(), Value::String(body));
             json!({"id":uuid(),"kind":"document","title":format!("笔记 {i}"),"updatedAt":i,
@@ -339,6 +345,9 @@ fn note_reads_only_return_the_requested_part_in_the_active_space() {
     let data = json!({"library":library,"bodies":bodies,"drafts":[{
         "id":uuid(),"documentId":entries[0]["id"],"title":"草稿","baseHash":entries[0]["hash"],
         "updatedAt":9,"markdown":"尚未保存"
+    },{
+        "id":uuid(),"documentId":entries[2]["id"],"title":"另一份","baseHash":entries[2]["hash"],
+        "updatedAt":10,"markdown":"另一个文档的草稿"
     }]});
     let mut write =
         json!({"op":"writeObject","kind":"notes","lease":lease,"version":0,"data":data});
@@ -349,6 +358,40 @@ fn note_reads_only_return_the_requested_part_in_the_active_space() {
     );
 
     let keys: Vec<_> = entries.iter().map(|entry| entry["hash"].clone()).collect();
+    let mut document = read.clone();
+    document["part"] = json!("document");
+    document["hashes"] = json!([keys[0]]);
+    document["documentId"] = entries[0]["id"].clone();
+    assert_eq!(
+        execute(&mut db, &document, None).unwrap(),
+        json!({"version":1,"data":{"body":bodies[keys[0].as_str().unwrap()],"drafts":[data["drafts"][0]]}})
+    );
+    document["hashes"] = json!([keys[1]]);
+    assert_eq!(execute(&mut db, &document, None), Err(Error::Changed));
+    document["hashes"] = json!([keys[0], keys[1]]);
+    assert_eq!(execute(&mut db, &document, None), Err(Error::Invalid));
+    let mut drafts = read.clone();
+    drafts["part"] = json!("drafts");
+    assert_eq!(
+        execute(&mut db, &drafts, None).unwrap()["data"],
+        json!({"drafts":data["drafts"]})
+    );
+    drafts["documentId"] = entries[2]["id"].clone();
+    assert_eq!(
+        execute(&mut db, &drafts, None).unwrap()["data"],
+        json!({"drafts":[data["drafts"][1]]})
+    );
+    drafts["documentId"] = json!("bad");
+    assert_eq!(execute(&mut db, &drafts, None), Err(Error::Invalid));
+    let mut protection = read.clone();
+    protection["part"] = json!("protection");
+    protection["hashes"] = json!(keys);
+    assert_eq!(
+        execute(&mut db, &protection, None).unwrap()["data"],
+        json!({"protected":[keys[1],keys[3]]})
+    );
+    protection["hashes"] = json!(vec![&keys[0]; 241]);
+    assert_eq!(execute(&mut db, &protection, None), Err(Error::Invalid));
     let mut query = read.clone();
     query["part"] = json!("bodies");
     query["hashes"] = json!(&keys[..6]);
@@ -373,7 +416,12 @@ fn note_reads_only_return_the_requested_part_in_the_active_space() {
         execute(&mut db, &read, None).unwrap(),
         json!({"version":1,"data":data})
     );
-    for (kind, part) in [("bookmarks", "library"), ("notes", "drafts")] {
+    for (kind, part) in [
+        ("bookmarks", "library"),
+        ("bookmarks", "drafts"),
+        ("notes", "document"),
+        ("notes", "unknown"),
+    ] {
         let bad = json!({"op":"readObject","kind":kind,"part":part,"lease":lease});
         assert_eq!(execute(&mut db, &bad, None), Err(Error::Invalid));
     }

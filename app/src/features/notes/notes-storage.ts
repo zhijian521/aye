@@ -69,7 +69,7 @@ export function configureNotesStorage(workspace?: Workspace) {
 }
 
 export async function readLibrary() {
-    if (storage) return storage.readPart('library')
+    if (storage) return (await storage.readPart({ part: 'library' }, ({ library }) => ({ library }))).library
     return (await (await openNotes()).get('library', key)) ?? emptyLibrary
 }
 
@@ -82,21 +82,26 @@ export async function pendingNotes() {
     })
 }
 
+async function readBodies(hashes: string[]) {
+    if (storage) return (await storage.readPart({ part: 'bodies', hashes }, ({ bodies }) => ({ bodies }))).bodies
+    const db = await openNotes()
+    const store = db.transaction('bodies').store
+    return Object.fromEntries(await Promise.all(hashes.map(async (key) => [key, await store.get(key)] as const)))
+}
+
 export async function readBody(hash: string) {
-    const markdown = storage
-        ? (await storage.readPart('bodies', [hash]))[hash]
-        : await (await openNotes()).get('bodies', hash)
+    const markdown = (await readBodies([hash]))[hash]
     if (markdown === undefined) throw new Error(t('notes.bodyMissing'))
     return markdown
 }
 
 // Read only the protection state, never cache a second copy of the note text in the tree.
 export async function encryptedHashes(keys: string[]) {
-    if (storage) return storage((data) => keys.filter((key) => isEncrypted(data.bodies[key] ?? '')))
-    const db = await openNotes()
-    const store = db.transaction('bodies').store
-    const flags = await Promise.all(keys.map(async (key) => isEncrypted((await store.get(key)) ?? '')))
-    return keys.filter((_, index) => flags[index])
+    if (storage)
+        return (await storage.readPart({ part: 'protection', hashes: keys }, () => ({ protected: [] as string[] })))
+            .protected
+    const bodies = await readBodies(keys)
+    return keys.filter((key) => isEncrypted(bodies[key] ?? ''))
 }
 
 // Batch the home preview so SQLite only needs a single workspace read.
@@ -115,12 +120,8 @@ export async function readNoteExcerpts(hashes: string[]) {
         return { encrypted: false, text }
     }
     if (!hashes.length) return []
-    if (storage) {
-        const bodies = await storage.readPart('bodies', hashes)
-        return hashes.map((hash) => excerpt(bodies[hash]))
-    }
-    const db = await openNotes()
-    return Promise.all(hashes.map(async (hash) => excerpt(await db.get('bodies', hash))))
+    const bodies = await readBodies(hashes)
+    return hashes.map((hash) => excerpt(bodies[hash]))
 }
 
 export async function readBackupSnapshot(): Promise<NotesBackup> {
@@ -199,15 +200,22 @@ export async function forkRecoveredDraft(source: NotesDraft, fork: NotesDraft) {
 }
 
 export async function readDrafts(documentId?: string) {
-    if (storage)
-        return storage((data) =>
-            data.drafts
-                .filter((d) => !documentId || d.documentId === documentId)
-                .sort((a, b) => b.updatedAt - a.updatedAt),
-        )
+    if (storage) return (await storage.readPart({ part: 'drafts', documentId }, ({ drafts }) => ({ drafts }))).drafts
     const db = await openNotes()
-    const items = documentId ? await db.getAllFromIndex('drafts', 'document', documentId) : await db.getAll('drafts')
-    return items.sort((a, b) => b.updatedAt - a.updatedAt)
+    return documentId ? db.getAllFromIndex('drafts', 'document', documentId) : db.getAll('drafts')
+}
+
+export async function readDocument(documentId: string, hash: string) {
+    if (storage) {
+        const { body, drafts } = await storage.readPart<{ body: string | null; drafts: NotesDraft[] }>(
+            { part: 'document', documentId, hashes: [hash] },
+            ({ drafts }) => ({ body: null, drafts }),
+        )
+        if (typeof body !== 'string') throw new Error(t('notes.bodyMissing'))
+        return { body, drafts }
+    }
+    const [body, drafts] = await Promise.all([readBody(hash), readDrafts(documentId)])
+    return { body, drafts }
 }
 
 export async function discardDraft(id: string) {

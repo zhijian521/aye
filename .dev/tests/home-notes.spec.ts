@@ -32,7 +32,7 @@ test(
         const selected = new Promise<void>((resolve) => (select = resolve))
         await page.exposeFunction(
             'testWorkspace',
-            async (req: { op: string; kind: string; part?: string; hashes?: string[] }) => {
+            async (req: { op: string; kind: string; part?: string; hashes?: string[]; documentId?: string }) => {
                 if (req.op === 'select') {
                     await selected
                     return { id: 'guest', lease: 'local', owner: null, settings: {} }
@@ -42,6 +42,24 @@ test(
                 if (req.kind !== 'notes') return req.op === 'writeObject' ? 1 : null
                 reads.push(req.part === 'bodies' ? (req.hashes ?? []) : (req.part ?? req.op))
                 if (fail) throw new Error('busy')
+                if (req.part === 'protection') {
+                    expect(req.hashes).toEqual(entries.map((entry) => entry.hash))
+                    return { version: generation, data: { protected: [entries[1].hash] } }
+                }
+                if (req.part === 'document') {
+                    const { id, title, hash } = entries[0]
+                    expect(req.documentId).toBe(id)
+                    expect(req.hashes).toEqual([hash])
+                    const draft = {
+                        id: randomUUID(),
+                        documentId: id,
+                        title,
+                        baseHash: hash,
+                        updatedAt: Date.now(),
+                        markdown: '上次没有保存的草稿',
+                    }
+                    return { version: generation, data: { body: bodies[hash], drafts: [draft] } }
+                }
                 const data =
                     req.part === 'library'
                         ? { library: { generation, entries } }
@@ -86,6 +104,20 @@ test(
         await focus()
         await expect(lines.nth(2)).toHaveText('有新内容')
         expect(reads.slice(4)).toEqual(['library', [entries[2].hash]])
+
+        reads.length = 0
+        await card.getByRole('button', { name: /^文档 0/ }).click()
+        const editor = page.locator('[contenteditable][aria-label="Markdown 正文"]')
+        await expect(editor).toContainText('正文 0')
+        await expect(page.getByRole('button', { name: '恢复草稿' })).toBeVisible()
+        expect(reads.sort()).toEqual(['document', 'library', 'protection'])
+        await navigation(page).getByRole('button', { name: '待办清单' }).click()
+        await expect(editor).toHaveCount(0)
+        reads.length = 0
+        await navigation(page).getByRole('button', { name: '笔记文档' }).click()
+        await expect(editor).toContainText('正文 0')
+        await expect(page.getByRole('button', { name: '恢复草稿' })).toBeVisible()
+        expect(reads.sort()).toEqual(['document', 'library'])
     },
 )
 

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { compactViewport, minimumViewport } from './fixtures/desktop-viewport'
+import { installNoteReads } from './fixtures/desktop-notes'
 import type { Locator, Page } from '@playwright/test'
 
 import type { ExtensionAction, ExtensionEntry } from '../../app/src/contracts/agent-extensions'
@@ -4802,6 +4803,7 @@ async function selectWorkbenchMode(page: Page, permission: Locator, mode: 'read'
 }
 
 async function openWorkbenchTools(page: Page) {
+    await page.addInitScript(installNoteReads)
     await page.addInitScript(() => {
         let board: ProjectBoard = { revision: 0, projects: [] }
         const modules = new Map<string, { version: number; data: unknown }>()
@@ -4870,7 +4872,7 @@ async function openWorkbenchTools(page: Page) {
                     }
                     return true
                 }
-                if (q.op === 'readObject') return structuredClone(modules.get(q.kind) ?? null)
+                if (q.op === 'readObject') return Reflect.get(window, 'readTestObject')(q, modules.get(q.kind))
                 if (q.op === 'writeObject') {
                     if (fixture.failModule === q.kind && q.version > 0) {
                         fixture.failModule = ''

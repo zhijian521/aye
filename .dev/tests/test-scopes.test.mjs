@@ -442,6 +442,8 @@ test('expands shared task and note data to the consumers and both sides of the A
         assert.ok(plan.windows && plan.web.includes('agent.assistant') && plan.web.includes(module))
     }
     const noteTools = selectChecks(['app/src/features/notes/note-tools.ts'])
+    const noteReads = selectChecks(['.dev/tests/fixtures/desktop-notes.ts'])
+    assert.deepEqual(noteReads.web, ['account.sync', 'agent.assistant', 'notes.sync'])
     assert.ok(noteTools.windows && noteTools.web.includes('agent.assistant') && noteTools.web.includes('notes.sync'))
     const queries = selectChecks(['app/src/features/project-todos/todo-queries.ts'])
     assert.deepEqual(queries.web, ['agent.assistant', 'home-tasks', 'todos'])

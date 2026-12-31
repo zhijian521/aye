@@ -1,5 +1,5 @@
 import type { Workspace } from '../../shared/workspace'
-import { configureNotesStorage, readDrafts, writeDraft, type NotesDraft } from './notes-storage'
+import { configureNotesStorage, readDocument, readDrafts, writeDraft, type NotesDraft } from './notes-storage'
 import { t } from '../../localization'
 import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
@@ -145,10 +145,17 @@ export function createNotesWorkspace(
     watch(identity, access.clear, { flush: 'sync' })
     // Auto-lock must hide plaintext even on a full disk. Retain only sealed drafts for retry.
     const volatileDrafts = shallowReactive(new Map<string, NotesDraft>())
-    async function drafts(id?: string) {
-        const saved = await readDrafts(id)
+    function mergeDrafts(saved: NotesDraft[], id?: string) {
         const pending = [...volatileDrafts.values()].filter((item) => !id || item.documentId === id)
+        saved.sort((a, b) => b.updatedAt - a.updatedAt)
         return [...pending, ...saved.filter((item) => !volatileDrafts.has(item.id))]
+    }
+    async function drafts(id?: string) {
+        return mergeDrafts(await readDrafts(id), id)
+    }
+    async function openDocument(id: string, hash: string) {
+        const { body, drafts } = await readDocument(id, hash)
+        return { markdown: body, drafts: mergeDrafts(drafts, id) }
     }
     async function retryDrafts() {
         const version = epoch
@@ -168,6 +175,7 @@ export function createNotesWorkspace(
     function publish(next: NotesLibrary, broadcast = true) {
         if (next.generation < library.value.generation) return
         const changed = next.generation !== library.value.generation
+        if (!changed && !broadcast && JSON.stringify(next) === JSON.stringify(library.value)) return
         library.value = next
         if (changed && broadcast) channel?.postMessage(next.generation)
     }
@@ -212,8 +220,6 @@ export function createNotesWorkspace(
     channel?.addEventListener('message', () => {
         if (active.value || previewActive.value) void refresh()
     })
-    window.addEventListener('focus', focus)
-    window.addEventListener('online', focus)
     if (storage)
         watch(
             storage.current,
@@ -252,8 +258,6 @@ export function createNotesWorkspace(
         pendingRead = undefined
         sync.reset()
         channel?.close()
-        window.removeEventListener('focus', focus)
-        window.removeEventListener('online', focus)
     })
     watch([selected, expanded, directoryOpen, width, favoritesOpen], () => {
         try {
@@ -430,6 +434,7 @@ export function createNotesWorkspace(
         access,
         protectionScope,
         drafts,
+        openDocument,
         volatileDrafts,
         library,
         loading,
@@ -452,6 +457,7 @@ export function createNotesWorkspace(
         removeForever,
         paths,
         show,
+        focus,
         refresh,
         committed,
         exportBackup,

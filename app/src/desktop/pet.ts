@@ -32,6 +32,10 @@ export function listenPetActions(receive: (action: PetAction) => void) {
     return listen<PetAction>('pet-action', (event) => receive(event.payload))
 }
 
+export function listenMainTray(receive: (hidden: boolean) => void) {
+    return listen<boolean>('main-in-tray', (event) => receive(event.payload))
+}
+
 export function setPetReminder(notice: PetNotice | null) {
     return invoke<void>('set_pet_reminder', { notice })
 }

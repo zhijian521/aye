@@ -35,6 +35,7 @@ import TeamActivity from '../features/agent/TeamActivity.vue'
 import QuickInputDialog from '../features/workbench/QuickInputDialog.vue'
 import { reminderKey } from '../shared/reminders'
 import { reminderNotices } from './reminder-notices'
+import { useWindowRefresh } from './window-refresh'
 import { t } from '../localization'
 import {
     AppShell,
@@ -184,6 +185,8 @@ const {
     notesActive,
     notesSync,
     notesSyncOpen,
+    pollBookmarks,
+    refreshNotes,
     homeSync,
     workbenchSync,
     shortcutSettings,
@@ -629,36 +632,27 @@ function handleDesktopShortcut(event: KeyboardEvent) {
     navigate(id)
 }
 
-let todoSyncTimer: ReturnType<typeof setInterval> | undefined
-function refreshTodos() {
-    if (document.visibilityState === 'hidden') return
-    void projectSync.poll()
-    void habitSync.refresh()
-}
+useWindowRefresh(desktop, (reason) => {
+    const foreground = reason !== 'background'
+    // The desktop board also checks the date for local backups and automatic archiving.
+    if (foreground || workspace) void projectSync.poll()
+    if (foreground || habitSync.session.value) void habitSync.refresh()
+    void pollBookmarks(!foreground)
+    if (reason === 'resume' || reason === 'online') refreshNotes()
+    if (reason === 'resume') void reminders.tick()
+})
 
 onMounted(() => {
-    todoSyncTimer = setInterval(refreshTodos, 30_000)
-    window.addEventListener('focus', refreshTodos)
-    window.addEventListener('online', refreshTodos)
-    document.addEventListener('visibilitychange', refreshTodos)
     if (desktop) {
         window.addEventListener('keydown', handleDesktopShortcut)
         window.addEventListener('resize', resizeSidebar)
     }
     reminders.tick()
     alarmTimer = setInterval(reminders.tick, 15_000)
-    window.addEventListener('focus', reminders.tick)
-    document.addEventListener('visibilitychange', reminders.tick)
 })
 onUnmounted(() => {
-    clearInterval(todoSyncTimer)
-    window.removeEventListener('focus', refreshTodos)
-    window.removeEventListener('online', refreshTodos)
-    document.removeEventListener('visibilitychange', refreshTodos)
     window.removeEventListener('keydown', handleDesktopShortcut)
     window.removeEventListener('resize', resizeSidebar)
-    window.removeEventListener('focus', reminders.tick)
-    document.removeEventListener('visibilitychange', reminders.tick)
     clearInterval(alarmTimer)
 })
 </script>

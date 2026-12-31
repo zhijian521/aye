@@ -1905,6 +1905,8 @@ export function createWorkspacePages({
         notesActive,
         notesSync: notesWorkspace.sync,
         notesSyncOpen,
+        pollBookmarks: bookmarks.poll,
+        refreshNotes: notesWorkspace.focus,
         homeSync,
         workbenchSync,
         shortcutSettings,

@@ -231,7 +231,7 @@
 ## notes.sync · 笔记存储与同步
 
 - [docs/modules/notes.md#同步](notes.md#同步) · [docs/standards/local-first.md#本机保存与归档](../standards/local-first.md#本机保存与归档)
-- 入口 · [app/src/features/notes/NotesSyncDialog.vue](../../app/src/features/notes/NotesSyncDialog.vue) · [app/src/features/notes/note-encryption.ts](../../app/src/features/notes/note-encryption.ts) · [app/src/features/notes/note-protection.ts](../../app/src/features/notes/note-protection.ts) · [app/src/features/notes/notes-storage.ts](../../app/src/features/notes/notes-storage.ts) · [app/src/features/notes/note-tools.ts](../../app/src/features/notes/note-tools.ts) · [app/src/features/notes/notes-sync.ts](../../app/src/features/notes/notes-sync.ts) · [app/src/features/notes/notes-data.ts](../../app/src/features/notes/notes-data.ts)
+- 入口 · [app/src/features/notes/NotesSyncDialog.vue](../../app/src/features/notes/NotesSyncDialog.vue) · [app/src/features/notes/note-encryption.ts](../../app/src/features/notes/note-encryption.ts) · [app/src/features/notes/note-protection.ts](../../app/src/features/notes/note-protection.ts) · [app/src/features/notes/notes-storage.ts](../../app/src/features/notes/notes-storage.ts) · [app/src/features/notes/note-tools.ts](../../app/src/features/notes/note-tools.ts) · [app/src/features/notes/notes-sync.ts](../../app/src/features/notes/notes-sync.ts) · [app/src/features/notes/notes-data.ts](../../app/src/features/notes/notes-data.ts) · [.dev/tests/fixtures/desktop-notes.ts](../../.dev/tests/fixtures/desktop-notes.ts)
 - 快测 · `@notes.sync`
 - 指定模块验证 · `web:notes`、`web:home-notes`
 - 关联模块 · home-notes、account.sync、account.service

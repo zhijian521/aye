@@ -100,7 +100,7 @@ export const moduleCatalog = [
   notes('notes', '笔记', [''], '目录与标题联测首页，协议联测服务端。', { files: ['notes'], consumers: ['home-notes'] }),
   notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'NotePasswordForm.vue', '/app/src/shared/PinField.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证编辑、阅读和源码模式，检查正文排版、切页保存与恢复。'),
   notes('notes.tree', '文档树与路径', ['NotesLibrary.vue', 'NotesBreadcrumb.vue', 'NotesOutline.vue'], '检查目录移动、深层路径与选中项。', { files: ['note-catalog'] }),
-  notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'note-encryption.ts', 'note-protection.ts', 'notes-storage.ts', 'note-tools.ts', 'notes-sync.ts', 'notes-data.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
+  notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'note-encryption.ts', 'note-protection.ts', 'notes-storage.ts', 'note-tools.ts', 'notes-sync.ts', 'notes-data.ts', '/.dev/tests/fixtures/desktop-notes.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
     docs: ['docs/standards/local-first.md'], level: 4, consumers: ['home-notes', 'account.sync', 'account.service'], checks: ['web:notes', 'web:home-notes'],
   }),
 

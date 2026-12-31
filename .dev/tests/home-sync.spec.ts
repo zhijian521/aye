@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { minimumViewport } from './fixtures/desktop-viewport'
+import { installNoteReads } from './fixtures/desktop-notes'
 import { addBookmark, bookmarks, home, navigation, signIn } from './fixtures/home'
 
 import type { Bookmark, BookmarkChange } from '../../app/src/contracts/bookmarks'
@@ -191,19 +192,31 @@ test(
                 return null
             },
         )
+        await page.clock.install()
+        await page.addInitScript(installNoteReads)
         await page.addInitScript((origin) => {
             localStorage.setItem('aye.account.service-origin', origin)
+            const callbacks: unknown[] = []
             Object.assign(window, {
                 isTauri: true,
                 __TAURI_INTERNALS__: {
                     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-                    transformCallback: () => 1,
-                    invoke: async (command: string, args: { request: unknown }) =>
-                        ['workspace_data', 'request_aye_account'].includes(command)
-                            ? Reflect.get(window, 'testWorkspace')(command, args.request)
-                            : command === 'plugin:event|listen'
-                              ? 1
-                              : false,
+                    transformCallback: (fn: unknown) => callbacks.push(fn) - 1,
+                    invoke: async (
+                        command: string,
+                        args: { request: { op?: string }; event?: string; handler: number },
+                    ) => {
+                        if (command === 'plugin:event|listen') {
+                            if (args.event === 'main-in-tray')
+                                Reflect.set(window, 'trayListener', callbacks[args.handler])
+                            return 1
+                        }
+                        if (!['workspace_data', 'request_aye_account'].includes(command)) return false
+                        const result = await Reflect.get(window, 'testWorkspace')(command, args.request)
+                        return args.request.op === 'readObject'
+                            ? Reflect.get(window, 'readTestObject')(args.request, result)
+                            : result
+                    },
                 },
             })
         }, origin)
@@ -262,6 +275,14 @@ test(
             .poll(() => objects.get('alice/notes')?.data, { timeout: 10000 })
             .toMatchObject({ bodies: { [note.hash]: markdown } })
         await expect(recent).toBeVisible()
+        await page.evaluate(() => Reflect.get(window, 'trayListener')({ payload: true }))
+        const inTray = calls.length
+        await page.clock.fastForward(31_000)
+        await expect
+            .poll(() => calls.slice(inTray))
+            .toEqual(expect.arrayContaining(['exchangeTodos', 'readHabitChanges', 'readBookmarks']))
+        await page.evaluate(() => Reflect.get(window, 'trayListener')({ payload: false }))
+        await expect.poll(() => calls.slice(inTray)).toContain('readNotesCatalog')
         await recent.press('Shift+F10')
         await page.getByRole('menuitem', { name: '置顶', exact: true }).press('Enter')
         const pin = recent.getByRole('img', { name: '已置顶' })

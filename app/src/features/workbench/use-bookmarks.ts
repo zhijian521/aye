@@ -67,7 +67,6 @@ export function useBookmarks(
     const conflicts = ref(0)
     let database: ReturnType<typeof openDB<BookmarkDatabase>> | undefined
     let channel: BroadcastChannel | undefined
-    let timer: ReturnType<typeof setInterval>
     let active = true
     let pendingSync: { session: Session; work: Promise<void> } | undefined
     let readId = 0
@@ -378,9 +377,6 @@ export function useBookmarks(
         }
     }
 
-    const poll = () => {
-        if (!document.hidden) void refresh()
-    }
     watch(
         [session, listKey, () => workspace?.current.value],
         ([, , space], [, previousOwner, previousSpace]) => {
@@ -399,18 +395,10 @@ export function useBookmarks(
         channel?.addEventListener('message', (event) => {
             if (event.data === listKey.value) void read().catch(() => {})
         })
-        window.addEventListener('focus', poll)
-        window.addEventListener('online', poll)
-        document.addEventListener('visibilitychange', poll)
-        timer = setInterval(poll, 30_000)
         void switchList()
     })
     onUnmounted(() => {
         active = false
-        clearInterval(timer)
-        window.removeEventListener('focus', poll)
-        window.removeEventListener('online', poll)
-        document.removeEventListener('visibilitychange', poll)
         channel?.close()
         void database?.then(
             (db) => db.close(),
@@ -427,6 +415,9 @@ export function useBookmarks(
         resolveConflicts,
         edit,
         importList,
+        poll: (background: boolean) => {
+            if (!background || session.value) return refresh()
+        },
         refresh: () => (loading.value ? switchList(listKey.value) : refresh()),
     }
 }

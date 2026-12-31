@@ -374,24 +374,59 @@ pub(super) fn validate(kind: &str, data: &Value) -> Result<()> {
     }
 }
 
+// Match isEncrypted in note-encryption.ts. The directory only needs a lock marker.
+fn encrypted_note(body: &str) -> bool {
+    let Some(rest) = body.strip_prefix("aye:encrypted-note:") else {
+        return false;
+    };
+    let mut parts = rest.split(':');
+    let version = parts.next().unwrap_or_default();
+    !version.is_empty()
+        && version.bytes().all(|ch| ch.is_ascii_digit())
+        && parts.clone().count() >= 4
+        && parts.all(|field| !field.is_empty())
+}
+
 enum ObjectRead<'a> {
     Full,
     Library,
     Bodies(&'a [Value]),
+    Protection(&'a [Value]),
+    Drafts(Option<&'a str>),
+    Document(&'a str, &'a str),
 }
 
 impl<'a> ObjectRead<'a> {
     fn parse(req: &'a Value) -> Result<Self> {
-        match (req["kind"].as_str(), req.get("part"), req.get("hashes")) {
-            (_, None, None) => Ok(Self::Full),
-            (Some("notes"), Some(part), None) if part == "library" => Ok(Self::Library),
-            (Some("notes"), Some(part), Some(Value::Array(keys)))
-                if part == "bodies"
-                    && (1..=6).contains(&keys.len())
+        if !["part", "hashes", "documentId"]
+            .iter()
+            .any(|key| req.get(key).is_some())
+        {
+            return Ok(Self::Full);
+        }
+        if req["kind"] != "notes" {
+            return Err(Error::Invalid);
+        }
+        let document = req.get("documentId").map(text).transpose()?;
+        if document.is_some_and(|id| Uuid::parse_str(id).is_err()) {
+            return Err(Error::Invalid);
+        }
+        let keys = match req.get("hashes") {
+            None => None,
+            Some(Value::Array(keys))
+                if (1..=240).contains(&keys.len())
                     && keys.iter().all(|key| key.as_str().is_some_and(valid_hash)) =>
             {
-                Ok(Self::Bodies(keys))
+                Some(keys.as_slice())
             }
+            _ => return Err(Error::Invalid),
+        };
+        match (text(&req["part"])?, keys, document) {
+            ("library", None, None) => Ok(Self::Library),
+            ("bodies", Some(keys), None) if keys.len() <= 6 => Ok(Self::Bodies(keys)),
+            ("protection", Some(keys), None) => Ok(Self::Protection(keys)),
+            ("drafts", None, id) => Ok(Self::Drafts(id)),
+            ("document", Some([key]), Some(id)) => Ok(Self::Document(text(key)?, id)),
             _ => Err(Error::Invalid),
         }
     }
@@ -407,6 +442,51 @@ impl<'a> ObjectRead<'a> {
                 }
                 let catalog: Catalog = serde_json::from_str(raw).map_err(|_| Error::Invalid)?;
                 Ok(json!({"library":catalog.library}))
+            }
+            Self::Drafts(id) => {
+                #[derive(serde::Deserialize)]
+                struct Drafts {
+                    drafts: Vec<Value>,
+                }
+                let Drafts { mut drafts } =
+                    serde_json::from_str(raw).map_err(|_| Error::Invalid)?;
+                if let Some(id) = id {
+                    drafts.retain(|d| d["documentId"] == id);
+                }
+                Ok(json!({"drafts":drafts}))
+            }
+            Self::Protection(keys) => {
+                let data = decode(raw)?;
+                let bodies = data["bodies"].as_object().ok_or(Error::Invalid)?;
+                let mut protected = Vec::new();
+                for key in keys {
+                    let hash = text(key)?;
+                    if encrypted_note(text(bodies.get(hash).ok_or(Error::Invalid)?)?) {
+                        protected.push(hash);
+                    }
+                }
+                Ok(json!({"protected":protected}))
+            }
+            Self::Document(hash, id) => {
+                let mut data = decode(raw)?;
+                if !data["library"]["entries"]
+                    .as_array()
+                    .ok_or(Error::Invalid)?
+                    .iter()
+                    .any(|item| item["id"] == id && item["hash"] == hash)
+                {
+                    return Err(Error::Changed);
+                }
+                let mut drafts = data["drafts"].take();
+                drafts
+                    .as_array_mut()
+                    .ok_or(Error::Invalid)?
+                    .retain(|d| d["documentId"] == id);
+                let body = data["bodies"]
+                    .as_object_mut()
+                    .ok_or(Error::Invalid)?
+                    .remove(hash);
+                Ok(json!({"body":body,"drafts":drafts}))
             }
             Self::Bodies(keys) => {
                 let mut data = decode(raw)?;
@@ -447,7 +527,7 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
         result["data"] = read.read(&raw)?;
         return Ok(result);
     }
-    if req.get("part").is_some() || req.get("hashes").is_some() {
+    if !matches!(ObjectRead::parse(req)?, ObjectRead::Full) {
         return Err(Error::Invalid);
     }
     let version = number(&req["version"])?;

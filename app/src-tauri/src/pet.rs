@@ -695,7 +695,11 @@ pub fn move_pet(window: WebviewWindow, offset: [f64; 2], finish: bool) -> Result
 
 fn reveal(app: &AppHandle) -> tauri::Result<()> {
     if let Some(main) = app.get_webview_window("main") {
+        let hidden = !main.is_visible().unwrap_or(false);
         main.show()?;
+        if hidden {
+            let _ = app.emit_to("main", "main-in-tray", false);
+        }
         main.unminimize()?;
         main.set_focus()?;
     }
@@ -762,7 +766,11 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             return;
         }
         match window.label() {
-            "main" if window.hide().is_ok() => api.prevent_close(),
+            "main" if window.hide().is_ok() => {
+                api.prevent_close();
+                // WebView2 may still report a visible, focused document in the tray.
+                let _ = window.app_handle().emit_to("main", "main-in-tray", true);
+            }
             PET => api.prevent_close(),
             _ => {}
         }

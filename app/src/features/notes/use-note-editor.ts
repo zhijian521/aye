@@ -13,14 +13,7 @@ import {
 import type { NoteKey, UnlockDuration } from './note-encryption'
 import { attempt, deviceStatus, scheduleDeviceRecovery } from './note-protection'
 import { bodyHash } from './notes-data'
-import {
-    discardDraft,
-    DraftConflict,
-    forkRecoveredDraft,
-    readBody,
-    saveDraftContent,
-    writeDraft,
-} from './notes-storage'
+import { discardDraft, DraftConflict, forkRecoveredDraft, saveDraftContent, writeDraft } from './notes-storage'
 import type { NotesDraft } from './notes-storage'
 import type { NotesWorkspace } from './notes-workspace'
 
@@ -207,7 +200,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
         if (next?.kind !== 'document') return
         loadingBody.value = true
         try {
-            const [markdown, drafts] = await Promise.all([readBody(next.hash), workspace.drafts(next.id)])
+            const { markdown, drafts } = await workspace.openDocument(next.id, next.hash)
             if (request !== opening) return
             const draft = {
                 id: crypto.randomUUID(),

@@ -15,6 +15,89 @@ function nav(page: Page, name: string) {
 const center = (page: Page) => page.getByRole('region', { name: '闹钟提醒', exact: true })
 const alerts = (page: Page) => page.locator('.workspace-alarm-notice')
 
+test(
+    'tray pauses passive checks, keeps alarms running and resumes once with or without focus',
+    { tag: ['@shell', '@reminders', '@home-notes', '@bookmarks', '@habits'] },
+    async ({ page }) => {
+        await page.addInitScript(() => {
+            const objects = new Map<string, unknown>()
+            const reads: string[] = []
+            const listeners: unknown[] = []
+            Object.assign(window, {
+                isTauri: true,
+                testWorkspace: true,
+                trayReads: reads,
+                __TAURI_INTERNALS__: {
+                    metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+                    transformCallback: (fn: unknown) => listeners.push(fn) - 1,
+                    invoke: async (
+                        name: string,
+                        args: {
+                            event?: string
+                            handler: number
+                            request: { op: string; kind: string; version: number; data: unknown }
+                        },
+                    ) => {
+                        if (name === 'plugin:event|listen') {
+                            if (args.event === 'main-in-tray')
+                                Reflect.set(window, 'trayListener', listeners[args.handler])
+                            return 1
+                        }
+                        if (name !== 'workspace_data') return false
+                        const { op, kind, version, data } = args.request
+                        if (op === 'select') return { id: 'guest', lease: 'local', owner: null, settings: {} }
+                        if (op === 'board') return { revision: 1, projects: [] }
+                        if (op === 'readObject') {
+                            if (['notes', 'habits', 'bookmarks'].includes(kind)) reads.push(kind)
+                            return objects.get(kind) ?? null
+                        }
+                        if (op === 'writeObject') {
+                            objects.set(kind, { version: version + 1, data })
+                            return version + 1
+                        }
+                        return 0
+                    },
+                },
+            })
+        })
+        await page.goto('/')
+        await nav(page, '闹钟提醒').click()
+        await page.getByRole('button', { name: '新增闹钟' }).click()
+        const form = page.getByRole('dialog', { name: '新增闹钟' })
+        await form.getByLabel('名称', { exact: true }).fill('托盘提醒')
+        await form.getByLabel('时间', { exact: true }).fill('12:02')
+        await form.getByRole('button', { name: '保存', exact: true }).click()
+        await expect(form).toBeHidden()
+        await nav(page, '首页').click()
+        await expect(page.locator('.notes-card .card-empty')).toBeVisible()
+        const tray = (hidden: boolean, focus = false) =>
+            page.evaluate(
+                ([hidden, focus]) => {
+                    Reflect.get(window, 'trayListener')({ payload: hidden })
+                    if (focus) window.dispatchEvent(new Event('focus'))
+                },
+                [hidden, focus],
+            )
+        const reads = () => page.evaluate(() => Reflect.get(window, 'trayReads').slice().sort())
+        await page.evaluate(() => Reflect.get(window, 'trayReads').splice(0))
+        await tray(true, true)
+        await page.clock.fastForward(121_000)
+        const notice = alerts(page).locator('.message-item').filter({ hasText: '托盘提醒' })
+        await expect(notice).toHaveCount(1)
+        expect(await reads()).toEqual([])
+        await tray(false, true)
+        await expect.poll(reads).toEqual(['bookmarks', 'habits', 'notes'])
+        await tray(true)
+        await tray(false)
+        await expect.poll(reads).toEqual(['bookmarks', 'bookmarks', 'habits', 'habits', 'notes', 'notes'])
+        await expect(notice).toHaveCount(1)
+        await page.clock.fastForward(30_100)
+        await expect
+            .poll(reads)
+            .toEqual(['bookmarks', 'bookmarks', 'bookmarks', 'habits', 'habits', 'habits', 'notes', 'notes'])
+    },
+)
+
 async function addTodayTask(page: Page, name: string, time?: string) {
     await page
         .getByRole('region', { name: '今天待办' })

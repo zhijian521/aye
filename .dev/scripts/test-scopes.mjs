@@ -394,6 +394,7 @@ const rules = [
         ['web:components', 'web:shell', 'web:localization', 'web:settings'],
     ],
     [/^\.dev\/tests\/fixtures\/project-board\.ts$/, ['web:todos']],
+    [/^\.dev\/tests\/fixtures\/desktop-notes\.ts$/, ['web:notes.sync', 'web:agent.assistant', 'web:account.sync']],
     [
         /^\.dev\/tests\/([^/]+)\.spec\.ts$/,
         (match) => {

@@ -89,24 +89,25 @@ export type Workspace = ReturnType<typeof createWorkspace>
 
 type ModuleKind = 'habits' | 'bookmarks' | 'notes' | 'alarms' | 'reminders' | 'shortcuts'
 type Stored<T> = { version: number; data: T }
+type ObjectRead = { part: string; hashes?: string[]; documentId?: string }
 
 export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial: () => T) {
     let pending = Promise.resolve()
-    async function transaction<R, K extends keyof T>(
-        use: (data: Pick<T, K>, save: (next: T) => void, space: Space) => R,
+    async function transaction<R, Snapshot>(
+        use: (data: Snapshot, save: (next: T) => void, space: Space) => R,
         selected: Promise<Space>,
-        part?: K,
-        hashes?: string[],
+        project: (data: T) => Snapshot,
+        read?: ObjectRead,
     ) {
         const space = await selected
-        const query = part === undefined ? { kind } : { kind, part, hashes }
+        const query = { ...read, kind }
         for (let attempt = 0; attempt < 4; attempt++) {
-            let stored = await workspace.run<Stored<Pick<T, K>> | null>('readObject', query, space)
+            let stored = await workspace.run<Stored<Snapshot> | null>('readObject', query, space)
             if (!stored) {
                 const data = initial()
                 try {
                     const version = await workspace.run<number>('writeObject', { kind, version: 0, data }, space)
-                    stored = { version, data }
+                    stored = { version, data: project(data) }
                 } catch (error) {
                     if ((error as { code?: string }).code !== 'conflict') throw error
                     continue
@@ -141,11 +142,11 @@ export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial
         return result
     }
     function access<R>(use: (data: T, save: (next: T) => void, space: Space) => R) {
-        return enqueue((selected) => transaction(use, selected))
+        return enqueue((selected) => transaction(use, selected, (data) => data))
     }
     // Partial snapshots share the write queue, but never expose a save callback to callers.
-    access.readPart = <K extends keyof T & string>(part: K, hashes?: string[]) =>
-        enqueue((selected) => transaction((data) => data[part], selected, part, hashes))
+    access.readPart = <Snapshot>(query: ObjectRead, fromEmpty: (data: T) => Snapshot) =>
+        enqueue((selected) => transaction((data) => data, selected, fromEmpty, query))
     return access
 }
 

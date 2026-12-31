@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { NotesCatalog, NotesEntry } from '../../app/src/contracts/notes'
+import { installNoteReads } from './fixtures/desktop-notes'
 
 const notes = (page: Page) => page.getByRole('region', { name: '笔记工作区', exact: true })
 const editor = (page: Page) => notes(page).locator('[contenteditable][aria-label="Markdown 正文"]')
@@ -1482,6 +1483,7 @@ test(
         tag: ['@notes.sync', '@notes.editor'],
     },
     async ({ page }) => {
+        await page.addInitScript(installNoteReads)
         await page.addInitScript(() => {
             const objects = new Map<string, { version: number; data: unknown }>()
             Object.assign(window, {
@@ -1497,7 +1499,8 @@ test(
                         if (command !== 'workspace_data') return command === 'plugin:event|listen' ? 1 : false
                         const req = args.request
                         if (req.op === 'select') return { id: 'guest', lease: 'guest', owner: null, settings: {} }
-                        if (req.op === 'readObject') return structuredClone(objects.get(req.kind) ?? null)
+                        if (req.op === 'readObject')
+                            return Reflect.get(window, 'readTestObject')(req, objects.get(req.kind))
                         if (req.op === 'writeObject') {
                             objects.set(req.kind, { data: structuredClone(req.data), version: req.version + 1 })
                             if (req.kind === 'notes') Object.assign(window, { storedNotes: req.data })

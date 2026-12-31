@@ -35,29 +35,28 @@ function withHabitStorage<T>(mode: 'readonly' | 'readwrite', use: (data: HabitSt
 
 const copyFor = (data: HabitStorage, owner?: string) => (owner ? (data.accounts[owner] ?? emptyCopy()) : data.guest)
 
-let storage: ReturnType<typeof moduleStorage<HabitCopy>> | undefined
-export function configureHabitStorage(workspace?: Workspace) {
-    storage = workspace && moduleStorage(workspace, 'habits', emptyCopy)
-}
-
-function withHabits<T>(
-    owner: string | undefined,
-    mode: 'readonly' | 'readwrite',
-    use: (copy: HabitCopy, save: () => void) => T,
-) {
-    if (storage)
-        return storage((copy, save, space) => {
-            if ((space.owner ?? undefined) !== owner) throw new Error(t('todos.sessionChanged'))
-            return use(copy, () => save(copy))
+export function createHabitStorage(workspace?: Workspace) {
+    const storage = workspace && moduleStorage(workspace, 'habits', emptyCopy)
+    return function withHabits<T>(
+        owner: string | undefined,
+        mode: 'readonly' | 'readwrite',
+        use: (copy: HabitCopy, save: () => void) => T,
+    ) {
+        if (storage)
+            return storage((copy, save, space) => {
+                if ((space.owner ?? undefined) !== owner) throw new Error(t('todos.sessionChanged'))
+                return use(copy, () => save(copy))
+            })
+        return withHabitStorage(mode, (data, persist) => {
+            const copy = copyFor(data, owner)
+            return use(copy, () => {
+                if (owner) data.accounts[owner] = copy
+                persist()
+            })
         })
-    return withHabitStorage(mode, (data, persist) => {
-        const copy = copyFor(data, owner)
-        return use(copy, () => {
-            if (owner) data.accounts[owner] = copy
-            persist()
-        })
-    })
+    }
 }
+type HabitAccess = ReturnType<typeof createHabitStorage>
 
 /** Copy unowned records only after the user chooses the destination account. */
 export function importGuestHabits(owner: string, isCurrent: () => boolean) {
@@ -73,11 +72,15 @@ export function importGuestHabits(owner: string, isCurrent: () => boolean) {
     })
 }
 
-export const readHabitCopy = (owner?: string) => withHabits(owner, 'readonly', (copy) => copy)
-
 // Record the base revision before sending. Another window must not clear a deletion while
 // an older snapshot could still reach the cloud and re-create the habit at this revision.
-export function prepareHabitSyncWrite(owner: string, snapshot: HabitCopy, revision: number, isCurrent: () => boolean) {
+export function prepareHabitSyncWrite(
+    withHabits: HabitAccess,
+    owner: string,
+    snapshot: HabitCopy,
+    revision: number,
+    isCurrent: () => boolean,
+) {
     return withHabits(owner, 'readwrite', (copy, save) => {
         if (!isCurrent() || copy.version !== snapshot.version || (copy.cloudRevision ?? 0) > revision) return false
         if (revision > (copy.pendingWriteRevision ?? -1)) {
@@ -88,7 +91,13 @@ export function prepareHabitSyncWrite(owner: string, snapshot: HabitCopy, revisi
     })
 }
 
-export function confirmHabitSync(owner: string, snapshot: HabitCopy, board: HabitDeltaBoard, isCurrent: () => boolean) {
+export function confirmHabitSync(
+    withHabits: HabitAccess,
+    owner: string,
+    snapshot: HabitCopy,
+    board: HabitDeltaBoard,
+    isCurrent: () => boolean,
+) {
     return withHabits(owner, 'readwrite', (copy, save) => {
         if (!isCurrent() || (copy.cloudRevision ?? 0) > board.revision) return
         const habits =
@@ -146,9 +155,14 @@ function validateGoal(goal: HabitGoal) {
         throw new Error(t('habits.invalidPeriodUnit'))
 }
 
-export function changeHabit(change: HabitChange, owner?: string, allowed?: () => boolean) {
+export function changeHabit(
+    withHabits: HabitAccess,
+    change: HabitChange,
+    owner: string | undefined,
+    allowed: () => boolean,
+) {
     return withHabits<{ habits: Habit[]; version: number; conflict?: string }>(owner, 'readwrite', (copy, save) => {
-        if (allowed && !allowed()) throw new Error(t('habits.accountChanged'))
+        if (!allowed()) throw new Error(t('habits.accountChanged'))
         // IndexedDB preserves object aliases. Never mutate the last shared baseline.
         const habits = structuredClone(copy.habits)
         if (change.type === 'create') {

@@ -1,8 +1,17 @@
 import { expect, test } from '@playwright/test'
+import { computed, effectScope, ref } from 'vue'
+import { createWorkspace, moduleSession } from '../../app/src/shared/workspace'
+import { createHabitSync } from '../../app/src/features/project-todos/habits/habit-sync'
 import { weeklyTotals } from '../../app/src/features/project-todos/habits/habits'
 import { readFileSync } from 'node:fs'
 
-import type { Habit, HabitChangePage, HabitChangeQuery, HabitCloudChange } from '../../app/src/contracts/habits'
+import type {
+    Habit,
+    HabitChangePage,
+    HabitChangeQuery,
+    HabitCloudChange,
+    HabitDeltaApi,
+} from '../../app/src/contracts/habits'
 import {
     diffHabitDelta,
     habitBatches,
@@ -23,6 +32,181 @@ const contract = JSON.parse(
 test('habit sync writes the shared delta request', { tag: '@logic' }, () => {
     const { base, desired, batch } = contract
     expect({ revision: base.revision, changes: diffHabitDelta(base, desired) }).toEqual(batch)
+})
+
+async function habitClient(read?: HabitDeltaApi['read'], receipt?: Promise<void>) {
+    const scope = effectScope()
+    const { habits, positions, revision } = contract.base
+    let stored = { habits, baseline: habits, cloudPositions: positions, cloudRevision: revision, version: 1 }
+    const uploads: HabitCloudChange[][] = []
+    let writes = 0
+    const workspace = createWorkspace(async <T>(request: Record<string, unknown>) => {
+        if (request.op === 'select') return { id: 'reader', owner: 'reader', lease: '1', settings: {} } as T
+        if (request.op === 'readObject') return { data: structuredClone(stored), version: writes + 1 } as T
+        if (request.op !== 'writeObject' || request.version !== writes + 1) throw new Error('unexpected write')
+        stored = structuredClone(request.data) as typeof stored
+        writes++
+        return (writes + 1) as T
+    })
+    const { settings } = await workspace.select('resume')
+    const auth = read && { owner: 'reader', session: 1 }
+    const sync = scope.run(() =>
+        createHabitSync(
+            computed(() => moduleSession(workspace, auth, 'habits')),
+            ref('reader'),
+            () => ({
+                read: read!,
+                async write(revision, changes) {
+                    uploads.push(changes)
+                    await receipt
+                    return { status: 'saved', revision: revision + 1 }
+                },
+            }),
+            workspace,
+        ),
+    )!
+    return { sync, settings, uploads, stop: () => scope.stop(), stored: () => stored, writes: () => writes }
+}
+
+function holdReply() {
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => {
+        release = resolve
+    })
+    return { pending, release }
+}
+
+const habitLogic = { tag: ['@logic', '@habits.sync'] }
+const record = { type: 'record' as const, id: contract.base.habits[0].id, amount: 5, date: '2026-12-03' }
+const unchanged = {
+    status: 'ready' as const,
+    revision: contract.base.revision,
+    reset: false,
+    changes: [],
+    nextOffset: null,
+}
+
+test('habit sync resumes with a fresh download even when the login object is unchanged', habitLogic, async () => {
+    const gate = holdReply()
+    let reads = 0
+    const client = await habitClient(async () => {
+        if (++reads === 1) {
+            await gate.pending
+            return unchanged
+        }
+        return { ...contract.page, changes: contract.batch.changes }
+    })
+    try {
+        await expect.poll(() => reads).toBe(1)
+        const first = client.sync.refresh()
+        client.settings.paused = true
+        await client.sync.change(record)
+        expect(client.uploads).toHaveLength(0)
+        client.settings.paused = false
+        const resumed = client.sync.refresh()
+        gate.release()
+        await Promise.all([first, resumed])
+        expect(reads).toBe(2)
+        expect(client.sync.habits.value[0].target).toBe(contract.desired[0].target)
+        expect(client.uploads).toEqual([
+            [expect.objectContaining({ type: 'record', value: { amount: 5, date: record.date } })],
+        ])
+        expect(client.stored().cloudRevision).toBe(contract.page.revision + 1)
+    } finally {
+        gate.release()
+        client.stop()
+    }
+})
+
+test('re-enabling habit sync reconciles a saved upload before its original receipt returns', habitLogic, async () => {
+    const gate = holdReply()
+    const client = await habitClient(async (): Promise<HabitChangePage> => {
+        const changes = client.uploads[0]
+        return changes ? { ...contract.page, changes } : unchanged
+    }, gate.pending)
+    try {
+        await client.sync.refresh()
+        await client.sync.change(record)
+        await expect.poll(() => client.uploads.length).toBe(1)
+        const original = client.sync.refresh()
+        await Promise.resolve()
+        client.settings.habits = false
+        client.settings.habits = true
+        await expect.poll(() => client.stored().cloudRevision).toBe(contract.page.revision)
+        const version = client.writes()
+        gate.release()
+        await original
+        expect(client.writes()).toBe(version)
+        expect(client.uploads).toHaveLength(1)
+        expect(client.sync.habits.value[0].records.filter((entry) => entry.date === record.date)).toHaveLength(1)
+    } finally {
+        gate.release()
+        client.stop()
+    }
+})
+
+test('habit disposal drops late cloud changes and queued retries', habitLogic, async () => {
+    const gate = holdReply()
+    let reads = 0
+    const client = await habitClient(async () => {
+        reads++
+        await gate.pending
+        return { ...contract.page, changes: contract.batch.changes }
+    })
+    try {
+        await expect.poll(() => reads).toBe(1)
+        await client.sync.change(record)
+        const pending = client.sync.refresh()
+        await Promise.resolve()
+        client.stop()
+        gate.release()
+        await pending
+        expect([reads, client.writes(), client.uploads.length]).toEqual([1, 1, 0])
+        expect(client.stored().cloudRevision).toBe(contract.base.revision)
+        expect(client.sync.lastSynced.value).toBe(0)
+    } finally {
+        gate.release()
+        client.stop()
+    }
+})
+
+test('habit clients keep their own local queues for the same owner', habitLogic, async () => {
+    const first = await habitClient()
+    const second = await habitClient()
+    try {
+        await first.sync.change(record)
+        expect([first.writes(), second.writes()]).toEqual([1, 0])
+        expect(await second.sync.snapshot()).toEqual(contract.base.habits)
+    } finally {
+        first.stop()
+        second.stop()
+    }
+})
+
+test('habit reconciliation consumes a queued edit once when a cloud change arrives', habitLogic, async () => {
+    const gate = holdReply()
+    const reads: (number | undefined)[] = []
+    const client = await habitClient(async ({ since }) => {
+        reads.push(since)
+        await gate.pending
+        if (since === contract.base.revision) return { ...contract.page, changes: contract.batch.changes }
+        return { ...unchanged, revision: since! }
+    })
+    try {
+        await expect.poll(() => reads.length).toBe(1)
+        await client.sync.change(record)
+        const pending = client.sync.refresh()
+        gate.release()
+        await pending
+        await new Promise<void>((done) => setImmediate(done))
+        expect(reads).toEqual([contract.base.revision, contract.page.revision])
+        expect(client.uploads).toHaveLength(1)
+        expect(client.stored().habits[0].records[0].amount).toBe(record.amount)
+        expect(client.sync.dirty.value).toBe(false)
+    } finally {
+        gate.release()
+        client.stop()
+    }
 })
 
 test('habit sync loads the shared delta and tracks deletions', async () => {

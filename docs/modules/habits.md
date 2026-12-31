@@ -19,6 +19,7 @@
 
 ## 操作与关联
 
+- 每个习惯同步实例只使用自己的本机存储和写入队列。切换空间时清空旧视图和打卡事件。暂停同步、关闭模块或退出只撤销在线请求，同一空间的本机打卡仍可保存。恢复后从已落盘的进度重新对账，拒收上一轮下载和写入回执。卸载后停止重试。
 - 从「打开原文」进入笔记后直接返回习惯计划，恢复刚才的计划。仅在当前工作区临时保留计划 ID，不保留日历预览日期。计划已删除时回到列表首项。
 - 从「新建计划」填写目标与排期，可选择主笔记和按星期的章节。也可以在普通笔记的右键菜单选择「创建习惯计划」。选择「编辑计划」修改排期与活动，勾选「归档计划」后从切换栏选择归档计划，取消勾选即可恢复。
 - [计划编辑](../../app/src/features/project-todos/habits/PlanEditor.vue)与[章节阅读](../../app/src/features/project-todos/habits/PlanReading.vue)复用笔记的 Markdown 大纲。关联笔记使用[共享阅读组件](../../app/src/shared/markdown/MarkdownDocument.vue)，正文跟随笔记文档的字号、行距和主题。章节标识根据同名序号和标题计算。按日期和星期判断[排期](../../app/src/features/project-todos/habits/habit-plan.ts)。
@@ -39,6 +40,7 @@
 
 ## 验收
 
+- 用 `npm run test:logic -- habits.sync` 将网络响应延迟到暂停恢复或卸载后，核对本机基线、待传记录和请求次数。两个实例使用相同账号时仍须各自读写。
 - 桌面在当前空间保存目标、打卡、删除标记和同步基线。[退出登录](../standards/local-first.md#退出登录与空间切换)或会话过期后继续使用当前副本，离线打卡保存在原空间。账号空间默认开启习惯同步，可在[数据与同步](../../app/src/features/project-todos/WorkspaceSettings.vue)中关闭。
 - 运行 `npm run test:module -- habits`，覆盖[打卡和同步页面](../../.dev/tests/habits.spec.ts)以及[客户端增量契约](../../.dev/tests/habit-contract.spec.ts)。改服务端习惯模块或共用样例时，`npm run test:changed` 同时跑服务端。涉及 MySQL 持久化时，参考[服务端验证](../../server/README.md#开发与验证)。
 - 检查日、周、月边界，分别验证次数和分钟、暂停和恢复，以及日历未来日期展示但不可提前打卡。

@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test'
+import { effectScope, ref, shallowRef } from 'vue'
 import type { ReminderRule } from '../../app/src/contracts/reminders'
-import { nextDelivery, validRule } from '../../app/src/features/reminders/schedule'
+import { clock, dateOf, nextDelivery, validRule } from '../../app/src/features/reminders/schedule'
+import { createReminders } from '../../app/src/features/reminders/reminders'
+import type { ReminderData, ReminderStorage } from '../../app/src/features/reminders/storage'
+import type { ReminderSource } from '../../app/src/shared/reminders'
 
 test(
     'Beijing repeat handles a lead across midnight, an overdue wake and delivery deduplication',
@@ -157,3 +161,185 @@ test('a habit schedule skips rest days, stale snoozes and finished cycles', { ta
     expect(nextDelivery(rule, due, { at: due }, source)).toBeUndefined()
     expect(nextDelivery(rule, due, undefined, { ...source, inactive: true })).toBeUndefined()
 })
+
+const reminderLogic = { tag: ['@logic', '@reminders'] }
+const evening: ReminderRule = {
+    id: 'habit:read',
+    kind: 'habit',
+    target: 'read',
+    name: '',
+    time: '23:59',
+    date: '',
+    repeat: 'daily',
+    zone: 'local',
+    start: 0,
+    lead: 0,
+    weekdays: [],
+    enabled: true,
+}
+
+test(
+    'waking across midnight preserves alarms and intentional snoozes but skips yesterday’s check-in',
+    reminderLogic,
+    () => {
+        const yesterday = new Date(2026, 11, 31, 23, 59).getTime()
+        const now = new Date(2027, 0, 1, 0, 1).getTime()
+        const source = { kind: 'habit' as const, id: 'read', name: '读书', inactive: false, complete: async () => '' }
+        const alarm = { ...evening, kind: 'alarm' as const, target: '' }
+        expect(nextDelivery(alarm, now)).toBe(yesterday)
+        expect(nextDelivery(evening, now, { at: yesterday, snooze: now }, source)).toBe(now)
+        expect(nextDelivery(evening, now, undefined, source)).toBe(new Date(2027, 0, 1, 23, 59).getTime())
+        expect(nextDelivery({ ...evening, time: '00:00' }, now, undefined, source)).toBe(now - 60_000)
+    },
+)
+
+function reminderClient() {
+    const scope = effectScope()
+    const now = Date.now()
+    const rule: ReminderRule = {
+        ...evening,
+        id: 'task:read',
+        kind: 'task',
+        time: clock(now),
+        date: dateOf(now),
+        repeat: 'once',
+    }
+    const data = shallowRef<ReminderData>({ rules: [rule] })
+    const ready = ref(true)
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => {
+        release = resolve
+    })
+    const sources = shallowRef<ReminderSource[]>([
+        {
+            kind: 'task',
+            id: 'read',
+            date: rule.date,
+            name: '读书',
+            inactive: false,
+            complete: async () => '',
+            move: async () => {
+                await pending
+                return ''
+            },
+        },
+    ])
+    let writes = 0
+    const storage: ReminderStorage = {
+        data,
+        ready,
+        error: ref(''),
+        syncError: ref(''),
+        conflict: ref(false),
+        syncing: ref(false),
+        lastSynced: ref(0),
+        load: async () => {},
+        sync: async () => {},
+        async write(change) {
+            writes++
+            const before = data.value
+            const after = change(before)
+            await pending
+            if (before !== data.value) throw new Error('old space')
+            data.value = after
+        },
+    }
+    const center = scope.run(() =>
+        createReminders({
+            storage,
+            sources,
+            navigate() {},
+            activity() {},
+            device: {
+                now: ref(now),
+                records: ref([]),
+                error: ref(''),
+                replace: async () => {},
+                voiceEnabled: ref(false),
+                setVoice: async () => true,
+            },
+        }),
+    )!
+    function switchSpace() {
+        ready.value = false
+        data.value = { rules: [{ ...rule }] }
+        ready.value = true
+    }
+    return { center, sources, release, writes: () => writes, switchSpace, stop: () => scope.stop() }
+}
+
+test('an old check-in prompt cannot record the next day after midnight', reminderLogic, async () => {
+    const { center, sources, stop } = reminderClient()
+    try {
+        center.storage.data.value = { rules: [evening] }
+        let count = 0
+        sources.value = [
+            {
+                ...sources.value[0],
+                kind: 'habit',
+                date: undefined,
+                complete: async () => {
+                    count++
+                    return ''
+                },
+            },
+        ]
+        const item = center.entries.value[0]
+        const yesterday = new Date()
+        yesterday.setDate(yesterday.getDate() - 1)
+        expect(await center.act({ ...item, at: yesterday.getTime() }, 'complete')).toBe(false)
+        expect(count).toBe(0)
+        expect(await center.act(item, 'complete')).toBe(true)
+        expect(count).toBe(1)
+    } finally {
+        stop()
+    }
+})
+
+test('a delayed task move cannot reset a matching reminder in the next space', reminderLogic, async () => {
+    const client = reminderClient()
+    try {
+        const moving = client.center.act(client.center.entries.value[0], 'move')
+        client.switchSpace()
+        client.release()
+        expect(await moving).toBe(false)
+        expect(client.writes()).toBe(0)
+        expect(client.center.issue.value).toBe('')
+    } finally {
+        client.stop()
+    }
+})
+
+test('a late delivery error stays in the old space and simultaneous wake events ring once', reminderLogic, async () => {
+    const client = reminderClient()
+    try {
+        const old = client.center.tick()
+        client.switchSpace()
+        const wake = Promise.all([client.center.tick(), client.center.tick()])
+        expect(client.writes()).toBe(2)
+        client.release()
+        await Promise.all([old, wake])
+        await client.center.tick()
+        expect(client.center.issue.value).toBe('')
+        expect(client.writes()).toBe(2)
+        expect(client.center.fired.value.map((item) => item.name)).toEqual(['读书'])
+    } finally {
+        client.stop()
+    }
+})
+
+for (const reason of ['completed', 'disposed']) {
+    test('a delivery in progress is suppressed when ' + reason, reminderLogic, async () => {
+        const client = reminderClient()
+        try {
+            const pending = client.center.tick()
+            if (reason === 'disposed') client.stop()
+            else client.sources.value = [{ ...client.sources.value[0], inactive: true }]
+            client.release()
+            await pending
+            expect(client.center.fired.value).toEqual([])
+        } finally {
+            client.stop()
+        }
+    })
+}

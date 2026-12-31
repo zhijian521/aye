@@ -25,6 +25,7 @@
 
 ## 发送与存储
 
+- 本机投递按工作区独立处理。切换空间或卸载后，已发出的操作不得在新空间继续改期、弹出通知或报告旧错误。暂停云端同步仍可本机响铃。习惯打卡只记今天，跨日唤醒不补发昨天的普通打卡提醒，用户主动延后到今天的提醒仍按今天的排期检查。
 - [调度器](../../app/src/features/reminders/schedule.ts)在运行中检查，到期先保存本机投递记录再通知。唤醒只补最近 5 分钟或仍在提前窗口内的提醒。闹钟延后 5 分钟，待办与习惯延后 10 分钟。预览只展示示例。
 - [投递分发](../../app/src/app/reminder-notices.ts)优先使用[桌宠气泡](workbench.md#桌面宠物)。同一时间多条依次展示，每条展示 30 秒，猫爪菜单展开期间暂停计时，可手动关闭。切换空间、关闭桌宠或停用本机提醒时清空。启用桌宠时停用 Windows 通知，气泡投递失败回退到应用内。
 - 未启用桌宠时，使用右上角的 [MessageHost](../design-system.md#浮层通知)。后台可选 Windows 通知。完全退出后不投递。开关、语音、后台通知和已投递状态按设备保存。
@@ -36,5 +37,5 @@
 ## 验证
 
 - 只改[卡片](../../app/src/features/reminders/ReminderCard.vue)先跑 `npm run test:module -- reminders.card`。检查长标题、开关焦点、分类移动、明暗主题、写入失败与中英文活动时间。分组、保存、删除确认和焦点恢复保留在[闹钟页](../../app/src/features/reminders/ReminderPage.vue)。
-- 调整时间计算先跑 `npm run test:reminders`。这组[固定时间用例](../../.dev/tests/reminder-schedule.spec.ts)无需启动 Vite 或浏览器，也参与常规回归。
+- 调整时间计算先跑 `npm run test:reminders`。[调度与投递用例](../../.dev/tests/reminder-schedule.spec.ts)覆盖跨日、并发唤醒、改期中换空间和卸载后的回执，无需启动 Vite 或浏览器。与习惯联动时用 `npm run test:logic -- habits.sync reminders`。另在[页面用例](../../.dev/tests/reminders.spec.ts)核对次日进度重置和准时打卡。
 - 联测运行 `npm run test:module -- reminders fantasy.alarm`。改动共享入口按模块目录加测来源、账号与桌宠。Windows 验证前台与托盘、关闭系统通知、休眠唤醒、切换账号、导出恢复。服务端迁移只在隔离空库验证。

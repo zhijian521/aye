@@ -1,13 +1,18 @@
 import type { Workspace } from '../../../shared/workspace'
-import { configureHabitStorage } from './local-habits'
 import { t } from '../../../localization'
-import { ref, shallowReadonly, readonly, shallowRef, watch } from 'vue'
+import { onScopeDispose, ref, shallowReadonly, readonly, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { applyHabitDelta, diffHabitDelta, habitBatches, loadHabitDelta } from './habit-delta'
 import type { Habit, HabitDeltaApi } from '../../../contracts/habits'
 import { mergeHabits, sameHabits } from './habit-merge'
-import { changeHabit, confirmHabitSync, importGuestHabits, prepareHabitSyncWrite, readHabitCopy } from './local-habits'
+import {
+    changeHabit,
+    confirmHabitSync,
+    createHabitStorage,
+    importGuestHabits,
+    prepareHabitSyncWrite,
+} from './local-habits'
 import type { HabitChange } from './local-habits'
 
 interface Session {
@@ -18,12 +23,14 @@ type State = 'local' | 'checking' | 'ready' | 'offline'
 const empty: Habit[] = []
 
 export function createHabitSync(
-    session: Readonly<Ref<Session | undefined>>,
+    authorization: Readonly<Ref<Session | undefined>>,
     localOwner: Readonly<Ref<string | undefined>>,
     connect: (generation: number) => HabitDeltaApi,
     workspace?: Workspace,
 ) {
-    configureHabitStorage(workspace)
+    const store = createHabitStorage(workspace)
+    const readHabitCopy = (owner?: string) => store(owner, 'readonly', (copy) => copy)
+    const session = shallowRef<Session>()
     const habits = shallowRef<Habit[]>(empty)
     const recorded = shallowRef<{ id: string }>()
     const state = ref<State>('local')
@@ -35,6 +42,18 @@ export function createHabitSync(
     let version = -1
     let ready: Promise<void> = Promise.resolve()
     let pending: { current: Session; task: Promise<void>; again: boolean } | undefined
+    let disposed = false
+    onScopeDispose(() => {
+        disposed = true
+        session.value = undefined
+        pending = undefined
+    })
+
+    // 暂停同步不撤销本机读写。换空间（包括重新选择同一账号）或卸载才让原操作失效。
+    function localScope(owner: string | undefined) {
+        const space = workspace?.current.value
+        return () => !disposed && localOwner.value === owner && workspace?.current.value === space
+    }
 
     function publish(copy: { habits: Habit[]; version: number }) {
         if (copy.version < version) return
@@ -46,6 +65,8 @@ export function createHabitSync(
         const api = connect(current.session)
         const isCurrent = () => session.value === current
         attempts: for (let attempt = 0; attempt < 3 && isCurrent(); attempt++) {
+            // 重新读取的快照已包含此前排队的编辑，只为读取之后的新编辑补跑。
+            if (pending?.current === current) pending.again = false
             const snapshot = await readHabitCopy(current.owner)
             if (!isCurrent()) return
             publish(snapshot)
@@ -70,7 +91,13 @@ export function createHabitSync(
             )
             const changes = diffHabitDelta(confirmed, merged)
             for (const batch of habitBatches(changes)) {
-                const prepared = await prepareHabitSyncWrite(current.owner, snapshot, confirmed.revision, isCurrent)
+                const prepared = await prepareHabitSyncWrite(
+                    store,
+                    current.owner,
+                    snapshot,
+                    confirmed.revision,
+                    isCurrent,
+                )
                 if (!prepared || !isCurrent()) continue attempts
                 const result = await api.write(confirmed.revision, batch)
                 if (!isCurrent()) return
@@ -89,12 +116,7 @@ export function createHabitSync(
                 return
             }
             if (changed || confirmDeletions) {
-                const written = await confirmHabitSync(
-                    current.owner,
-                    snapshot,
-                    confirmed,
-                    () => session.value === current,
-                )
+                const written = await confirmHabitSync(store, current.owner, snapshot, confirmed, isCurrent)
                 if (!written) continue
                 if (!isCurrent()) return
                 publish(written.copy)
@@ -113,7 +135,8 @@ export function createHabitSync(
     async function refresh(afterEdit = false) {
         const current = session.value
         const owner = localOwner.value
-        const isCurrent = () => session.value === current && localOwner.value === owner
+        const local = localScope(owner)
+        const isCurrent = () => session.value === current && local()
         await ready
         if (!isCurrent() || loading.value) return
         if (!current) {
@@ -150,28 +173,28 @@ export function createHabitSync(
     async function snapshot() {
         const current = session.value
         const owner = localOwner.value
+        const local = localScope(owner)
         await ready
-        if (session.value !== current || localOwner.value !== owner || loading.value)
-            throw new Error(t('habits.currentUnavailable'))
+        if (!local() || session.value !== current || loading.value) throw new Error(t('habits.currentUnavailable'))
         const copy = await readHabitCopy(owner)
-        if (session.value !== current || localOwner.value !== owner) throw new Error(t('habits.accountChanged'))
+        if (!local() || session.value !== current) throw new Error(t('habits.accountChanged'))
         publish(copy)
         return copy.habits
     }
 
     async function change(command: HabitChange, allowed?: () => boolean) {
-        const current = session.value
         const owner = localOwner.value
-        const isCurrent = () => session.value === current && localOwner.value === owner
+        const local = localScope(owner)
+        const canWrite = () => local() && (!allowed || allowed())
         await ready
-        if (!isCurrent() || (allowed && !allowed()) || loading.value || (!current && error.value))
+        if (!canWrite() || loading.value || (!session.value && error.value))
             throw new Error(t('habits.currentUnavailable'))
-        const updated = await changeHabit(command, owner, allowed)
-        if (!isCurrent()) throw new Error(t('habits.accountChanged'))
+        const updated = await changeHabit(store, command, owner, canWrite)
+        if (!local()) throw new Error(t('habits.accountChanged'))
         const changed = updated.version > version
         publish(updated)
         if (changed && !updated.conflict && command.type === 'record') recorded.value = { id: command.id }
-        if (!updated.conflict && current) {
+        if (!updated.conflict && session.value) {
             dirty.value = true
             void refresh(true)
         }
@@ -192,12 +215,20 @@ export function createHabitSync(
     }
 
     watch(
-        [session, localOwner, () => workspace?.current.value],
-        ([current, owner, space], previous) => {
-            const isCurrent = () => session.value === current && localOwner.value === owner
-            version = -1
+        [authorization, localOwner, () => workspace?.current.value],
+        ([auth, owner, space], previous, cleanup) => {
+            // 登录对象在暂停后会被复用，每次恢复都要建立独立的在线会话。
+            const current = auth && auth.owner === owner ? { ...auth } : undefined
+            session.value = current
+            pending = undefined
+            let active = true
+            cleanup(() => {
+                active = false
+            })
             if (owner !== previous[1] || space !== previous[2]) {
+                version = -1
                 habits.value = empty
+                recorded.value = undefined
                 loading.value = true
             }
             error.value = ''
@@ -212,28 +243,28 @@ export function createHabitSync(
                         readHabitCopy(owner),
                         current && !workspace ? readHabitCopy() : undefined,
                     ])
-                    if (!isCurrent()) return
+                    if (!active) return
                     if (guest) guestCount.value = guest.habits.length
                     if (current) dirty.value = !sameHabits(copy.habits, copy.baseline ?? empty)
                     publish(copy)
                 } catch (cause) {
-                    if (isCurrent()) {
+                    if (active) {
                         error.value = cause instanceof Error ? cause.message : t('habits.loadFailed')
                         state.value = current ? 'offline' : 'local'
                     }
                 } finally {
-                    if (isCurrent()) loading.value = false
+                    if (active) loading.value = false
                 }
             })()
             void ready.then(() => {
-                if (current && isCurrent() && !error.value) void refresh()
+                if (current && active && !error.value) void refresh()
             })
         },
-        { immediate: true },
+        { immediate: true, flush: 'sync' },
     )
 
     return {
-        session,
+        session: shallowReadonly(session),
         recorded,
         habits: shallowReadonly(habits),
         state: readonly(state),

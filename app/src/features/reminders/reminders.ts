@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { t } from '../../localization'
 import type { ReminderRule } from '../../contracts/reminders'
 import type { ActivityReminder, ReminderCommands, ReminderSource } from '../../shared/reminders'
@@ -126,11 +126,14 @@ export function createReminders({ storage, sources, device, navigate, activity }
             issue.value = t('reminders.writeFailed')
         }
     }
-    let scope = 0
+    let scope: { checking: boolean } | undefined = { checking: false }
+    onScopeDispose(() => {
+        scope = undefined
+    })
     watch(
         storage.ready,
         () => {
-            scope++
+            scope = { checking: false }
             editor.value = undefined
             fired.value = []
             previewName.value = ''
@@ -298,14 +301,21 @@ export function createReminders({ storage, sources, device, navigate, activity }
             ].sort((a, b) => a.time.localeCompare(b.time))
         },
     }
-    let checking = false
+    function matchesSource(item: ReminderItem, source?: ReminderSource) {
+        if (!item.source) return !source
+        if (!source || source.inactive || source.date !== item.source.date || source.minutes !== item.source.minutes)
+            return false
+        // 气泡可能跨过午夜仍可点击。昨天的提示不能替今天打卡。
+        return source.kind !== 'habit' || item.at === undefined || dateOf(item.at) >= dateOf(Date.now())
+    }
     async function tick() {
+        const activeScope = scope
+        if (!activeScope) return
         now.value = Date.now()
-        if (checking || !storage.ready.value || !prefs.value.enabled) return
+        if (activeScope.checking || !storage.ready.value || !prefs.value.enabled) return
         const due = entries.value.filter((item) => item.at !== undefined && item.at <= now.value)
         if (!due.length) return
-        checking = true
-        const activeScope = scope
+        activeScope.checking = true
         const recent: ReminderItem[] = []
         try {
             const personal = due.filter((x) => !x.game)
@@ -319,12 +329,13 @@ export function createReminders({ storage, sources, device, navigate, activity }
                         if (!rule || !sameRule(rule, item.rule)) continue
                         const source = index.value.get(rule.kind + ':' + rule.target)
                         const at = nextDelivery(rule, now.value, sent.get(rule.id), source)
-                        if (at !== item.at || at === undefined || source?.date !== item.source?.date) continue
+                        if (at !== item.at || at === undefined || !matchesSource(item, source)) continue
                         sent.set(rule.id, { id: rule.id, at, date: reminderDate(rule, source) })
                         delivered.push(item)
                     }
                     return { ...copy, sent: [...sent.values()] }
                 }, false)
+                if (scope !== activeScope) return
                 recent.push(...delivered)
             }
             const games = due.filter((x) => x.game && device.records.value.includes(x.game))
@@ -339,11 +350,23 @@ export function createReminders({ storage, sources, device, navigate, activity }
                 recent.push(...games.filter((x) => x.at! >= now.value - grace || x.game!.at >= now.value))
             }
         } catch {
-            issue.value = t('reminders.writeFailed')
+            if (scope === activeScope) issue.value = t('reminders.writeFailed')
         } finally {
-            checking = false
-            if (recent.length && scope === activeScope && storage.ready.value && prefs.value.enabled)
-                fired.value = recent
+            activeScope.checking = false
+            if (recent.length && scope === activeScope && storage.ready.value && prefs.value.enabled) {
+                // 落盘期间可能已经完成待办、打卡或改期，通知前再核对当前来源。
+                const valid = recent.filter((item) => {
+                    if (item.game) return true
+                    const { rule } = item
+                    return (
+                        sameRule(
+                            rules.value.find((r) => r.id === rule.id),
+                            rule,
+                        ) && matchesSource(item, index.value.get(rule.kind + ':' + rule.target))
+                    )
+                })
+                if (valid.length) fired.value = valid
+            }
         }
     }
     async function later(item: ReminderItem) {
@@ -362,18 +385,16 @@ export function createReminders({ storage, sources, device, navigate, activity }
         )
     }
     async function act(item: ReminderItem, action: 'later' | 'complete' | 'move' | 'toggle') {
+        const activeScope = scope
+        if (!activeScope) return false
         try {
             const s = index.value.get(item.rule.kind + ':' + item.rule.target)
             const current = rules.value.find((r) => r.id === item.rule.id)
             if (
                 !item.game &&
                 (!sameRule(current, item.rule) ||
-                    s?.date !== item.source?.date ||
-                    s?.minutes !== item.source?.minutes ||
-                    (s?.plan &&
-                        (action === 'complete' || action === 'later') &&
-                        !s.plan.includes(dateOf(Date.now()))) ||
-                    (item.source && (!s || s.inactive)))
+                    !matchesSource(item, s) ||
+                    (s?.plan && (action === 'complete' || action === 'later') && !s.plan.includes(dateOf(Date.now()))))
             ) {
                 issue.value = t('syncSettings.listChanged')
                 return false
@@ -382,14 +403,17 @@ export function createReminders({ storage, sources, device, navigate, activity }
             else if (action === 'toggle') await toggle(item)
             else if (s && !s.inactive) {
                 const error = action === 'move' ? await s.move?.(shift(dateOf(Date.now()), 1)) : await s.complete()
+                if (scope !== activeScope) return false
                 if (error) throw new Error(error)
                 // 待办移到明天后，提醒改为跟随新的待办日期。
                 if (action === 'move' && item.rule.kind === 'task' && item.rule.date)
                     await save({ ...item.rule, date: '' }, item.rule)
             }
+            if (scope !== activeScope) return false
             issue.value = ''
             return true
         } catch (e) {
+            if (scope !== activeScope) return false
             issue.value =
                 storage.error.value ||
                 ((action === 'complete' || action === 'move') && e instanceof Error && e.message) ||

@@ -110,9 +110,15 @@ export interface Delivery {
 export function nextDelivery(rule: ReminderRule, now: number, last?: Delivery, source?: ReminderSource) {
     if (!rule.enabled || source?.inactive || (rule.kind !== 'alarm' && !source)) return
     if (last && last.date !== (reminderDate(rule, source) ?? undefined)) last = undefined
-    if (last?.snooze && last.snooze >= now - grace && (!source?.plan || source.plan.includes(dateOf(last.snooze))))
+    // 打卡只写今天。跨日后不能用今天的进度补响昨天的计划，主动延后到今天仍有效。
+    const start = rule.kind === 'habit' ? new Date(now).setHours(0, 0, 0, 0) : 0
+    if (
+        last?.snooze &&
+        last.snooze >= Math.max(start, now - grace) &&
+        (!source?.plan || source.plan.includes(dateOf(last.snooze)))
+    )
         return last.snooze
     // 休眠后每个规则最多补发最近一场。提前提醒窗口内首次添加时立即提醒。
-    const from = Math.max(now - Math.max(grace, rule.lead * minute), (last?.at ?? -1) + 1)
+    const from = Math.max(start, now - Math.max(grace, rule.lead * minute), (last?.at ?? -1) + 1)
     return occurrence(rule, from, source)
 }

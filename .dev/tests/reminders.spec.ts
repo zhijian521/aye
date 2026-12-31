@@ -656,6 +656,32 @@ test(
 )
 
 test(
+    'an evening habit already completed yesterday stays silent after waking past midnight',
+    { tag: ['@reminders', '@habits'] },
+    async ({ page }) => {
+        await page.goto('/')
+        await nav(page, '习惯计划').click()
+        await page.getByRole('button', { name: '新建计划' }).first().click()
+        const form = page.getByRole('dialog', { name: '新建计划' })
+        await form.getByLabel('计划名称').fill('睡前阅读')
+        await form.getByLabel('周期', { exact: true }).selectOption('day')
+        await form.getByLabel('周期目标').fill('1')
+        await form.getByLabel('提醒时间', { exact: true }).fill('23:59')
+        await form.getByRole('button', { name: '保存', exact: true }).click()
+        await page.getByRole('button', { name: '记 1 次：睡前阅读' }).click()
+        const progress = page.getByRole('progressbar')
+        await expect(progress).toHaveAttribute('aria-valuetext', '1 / 1 次')
+        await page.clock.fastForward(12 * 3600_000 + 60_000)
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await expect(progress).toHaveAttribute('aria-valuetext', '0 / 1 次')
+        await page.clock.runFor(16_000)
+        await expect(alerts(page).getByRole('button', { name: '打卡' })).toHaveCount(0)
+        await page.clock.fastForward((23 * 60 + 58) * 60_000)
+        await expect(alerts(page).getByRole('button', { name: '打卡' })).toHaveCount(1)
+    },
+)
+
+test(
     'habit reminder stops on reaching the daily target and resumes tomorrow',
     { tag: ['@reminders', '@reminders.card'] },
     async ({ page }) => {

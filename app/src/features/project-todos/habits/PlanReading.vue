@@ -52,7 +52,6 @@ watch([() => props.date, () => props.planId], position, { flush: 'post' })
                 :source="content.body"
                 :handle-links="!!openExternal"
                 @open-link="visit"
-                @vue:mounted="position"
                 @rendered="position"
             />
             <div v-else-if="!loading" class="no-note">

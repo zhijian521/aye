@@ -1795,6 +1795,78 @@ test(
 )
 
 test(
+    'long chat updates keep the selection, table position and a scroll made just before completion',
+    { tag: ['@agent.chat', '@shared.markdown'] },
+    async ({ page }) => {
+        const { panel, input } = await openChat(page)
+        await input.fill('阅读计划')
+        await input.press('Enter')
+        const log = panel.getByRole('log')
+        const gap = () => log.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+        const header = '| 周次 '.repeat(16) + '|\n' + '| --- '.repeat(16) + '|'
+        const prefix = '## 阅读安排\n\n' + header + '\n\n' + '- [x] 阅读一本书\n- [ ] 整理笔记\n\n'.repeat(80)
+        await page.evaluate((text) => Reflect.get(window, 'chat').update(1, text), prefix)
+        const table = log.locator('.md-table-scroll')
+        await expect(table).toHaveCount(1)
+        await expect.poll(gap).toBeLessThan(2)
+        await table.evaluate((el) => {
+            el.scrollLeft = 72
+            window.getSelection()!.selectAllChildren(el.previousElementSibling!)
+        })
+        await page.evaluate(() => Reflect.get(window, 'chat').update(2, '临时结果'))
+        await expect(log.locator('.md-stream-end')).toHaveText('临时结果')
+        expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('阅读安排')
+        expect(await table.evaluate((el) => el.scrollLeft)).toBe(72)
+        await log.evaluate((el, text) => {
+            // The browser has not dispatched a scroll event yet when the final receipt arrives.
+            el.scrollTop = 100
+            Reflect.get(window, 'chat').resolve(text + '正式结果')
+        }, prefix)
+        await expect(log.locator('.answer')).toContainText('正式结果')
+        await expect(log).not.toContainText('临时结果')
+        await expect(log.locator('.md-stream-end')).toHaveCount(0)
+        expect(await log.evaluate((el) => el.scrollTop)).toBe(100)
+        expect(await table.evaluate((el) => el.scrollLeft)).toBe(72)
+        await panel.getByRole('button', { name: '回到最新消息' }).press('Enter')
+        await expect.poll(gap).toBeLessThan(2)
+    },
+)
+
+test(
+    'streamed Markdown reinterprets earlier references and replaces or removes whole blocks safely',
+    { tag: ['@agent.chat', '@shared.markdown'] },
+    async ({ page }) => {
+        const { panel, input } = await openChat(page)
+        await input.fill('检查格式')
+        await input.press('Enter')
+        const answer = panel.locator('.answer')
+        const update = (sequence: number, text: string, replace = false) =>
+            page.evaluate(
+                ([n, value, reset]) => Reflect.get(window, 'chat').update(n, value, reset),
+                [sequence, text, replace],
+            )
+        await update(1, '[文档][ref]\n\n| 资料 | 状态 |')
+        await expect(answer.locator('p')).toHaveCount(2)
+        await update(2, '\n| --- | --- |\n| 计划 | 完成 |\n\n[ref]: https://docs.example/')
+        await expect(answer.getByRole('link')).toHaveAttribute('href', 'https://docs.example/')
+        await expect(answer.locator('td')).toHaveText(['计划', '完成'])
+        await update(3, '新内容\n\n<script>示例</script>\n\n![图](https://invalid.example/image)', true)
+        await expect(answer).toContainText('<script>示例</script>')
+        await expect(answer.locator('a, table, script, img')).toHaveCount(0)
+        await update(4, '新内容', true)
+        await expect(answer).toHaveText('新内容')
+        await page.evaluate(() => {
+            const chat = Reflect.get(window, 'chat')
+            chat.update(5, '\n\n~~~ts\nconst saved = true')
+            chat.reject('stopped')
+        })
+        await expect(answer.locator('pre code')).toContainText('const saved = true')
+        await expect(answer.locator('.md-keyword').first()).toBeVisible()
+        await expect(answer.locator('.md-stream-end')).toHaveCount(0)
+    },
+)
+
+test(
     'chat keeps a single streaming reply across page switches and reconciles the final text',
     { tag: ['@agent.chat', '@agent.composer'] },
     async ({ page }) => {

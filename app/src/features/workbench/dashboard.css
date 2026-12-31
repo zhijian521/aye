@@ -215,7 +215,8 @@
     gap: 2px;
     line-height: 1.2;
 }
-.task-details:has(.reminder-time.is-empty) > * {
+.task-details > .reminder-time.is-empty,
+.task-details > .reminder-time.is-empty + .project-name {
     grid-area: 1 / 1;
 }
 .task-details .reminder-time {

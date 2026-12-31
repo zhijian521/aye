@@ -4,7 +4,7 @@ import type { Env } from 'markdown-it'
 
 import { codeLanguage } from './highlighting'
 
-type RenderOptions = {
+export type RenderOptions = {
     imageLabel?: (description: string) => string
     code?: { plainText: string; copy: string; copied: string; copyFailed: string }
     tableLabel?: string
@@ -114,53 +114,100 @@ export function markdownHeadings(source: string) {
     })
 }
 
+const policy = {
+    ALLOWED_TAGS: [
+        'div',
+        'p',
+        'br',
+        'h1',
+        'h2',
+        'h3',
+        'h4',
+        'h5',
+        'h6',
+        'ul',
+        'ol',
+        'li',
+        'hr',
+        'blockquote',
+        'em',
+        'strong',
+        'del',
+        'a',
+        'table',
+        'thead',
+        'tbody',
+        'tr',
+        'th',
+        'td',
+        'pre',
+        'code',
+        'span',
+        'button',
+    ],
+    ALLOWED_ATTR: [
+        'class',
+        'href',
+        'target',
+        'rel',
+        'start',
+        'type',
+        'role',
+        'aria-label',
+        'tabindex',
+        'data-markdown-copy',
+        'data-markdown-language',
+    ],
+    ALLOW_DATA_ATTR: false,
+}
+
 /** Render untrusted Markdown with HTTP(S) links and text placeholders for images. */
 export function renderMarkdown(source: string, options: RenderOptions) {
     const env: RenderEnvironment = { markdownOptions: options }
-    return DOMPurify.sanitize(parser.render(source, env), {
-        ALLOWED_TAGS: [
-            'div',
-            'p',
-            'br',
-            'h1',
-            'h2',
-            'h3',
-            'h4',
-            'h5',
-            'h6',
-            'ul',
-            'ol',
-            'li',
-            'hr',
-            'blockquote',
-            'em',
-            'strong',
-            'del',
-            'a',
-            'table',
-            'thead',
-            'tbody',
-            'tr',
-            'th',
-            'td',
-            'pre',
-            'code',
-            'span',
-            'button',
-        ],
-        ALLOWED_ATTR: [
-            'class',
-            'href',
-            'target',
-            'rel',
-            'start',
-            'type',
-            'role',
-            'aria-label',
-            'tabindex',
-            'data-markdown-copy',
-            'data-markdown-language',
-        ],
-        ALLOW_DATA_ATTR: false,
-    })
+    return DOMPurify.sanitize(parser.render(source, env), policy)
+}
+
+// Parse the entire reply: later reference definitions can change links in earlier paragraphs.
+// Compare complete top-level blocks, never split HTML or Markdown on line breaks.
+function renderBlocks(source: string, env: RenderEnvironment) {
+    const tokens = parser.parse(source, env)
+    const blocks: string[] = []
+    let start = 0
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i]
+        if (token.level !== 0 || token.nesting === 1) continue
+        const block = parser.renderer.render(tokens.slice(start, i + 1), parser.options, env)
+        if (block) blocks.push(block)
+        start = i + 1
+    }
+    return blocks
+}
+
+export function updateMarkdown(root: HTMLElement, source: string, options: RenderOptions, previous?: string[]) {
+    const env: RenderEnvironment = { markdownOptions: options }
+    const blocks = previous && renderBlocks(source, env)
+    let keep = 0
+    if (previous && blocks && root.childElementCount === previous.length) {
+        while (keep < blocks.length && blocks[keep] === previous[keep]) keep++
+        if (keep === blocks.length && keep === previous.length) return blocks
+    }
+    const html = blocks ? blocks.slice(keep).join('') : parser.render(source, env)
+    const fragment = DOMPurify.sanitize(html, { ...policy, RETURN_DOM_FRAGMENT: true })
+    if (!fragment) {
+        root.replaceChildren()
+        return
+    }
+    if (!keep) root.replaceChildren(fragment)
+    else {
+        // A block owns one element and its trailing whitespace. Leave the stable prefix in place.
+        const first = root.children[keep]
+        if (first) {
+            const range = document.createRange()
+            range.setStartBefore(first)
+            range.setEnd(root, root.childNodes.length)
+            range.deleteContents()
+        }
+        root.append(fragment)
+    }
+    return blocks
 }

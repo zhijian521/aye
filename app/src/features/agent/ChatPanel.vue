@@ -131,9 +131,15 @@ const composerStatus = computed(() => {
     return service.value && !state.loadError && last.value?.error ? t('agent.chat.nextFresh') : ''
 })
 
+let restoring = false
 function follow() {
     const el = log.value
-    if (el && props.visible && state.follow) el.scrollTop = el.scrollHeight
+    if (!el || restoring || !props.visible || state.loading || !state.follow) return
+    // 滚轮已改变位置时，上一批 Markdown 可能先于浏览器的 scroll 事件完成。
+    if (el.scrollTop < state.scrollTop) rememberScroll()
+    if (!state.follow) return
+    el.scrollTop = el.scrollHeight
+    state.scrollTop = el.scrollTop
 }
 
 function rememberScroll() {
@@ -145,9 +151,12 @@ function rememberScroll() {
 
 async function restore() {
     // Wait for v-show and the Markdown children to finish laying out the log.
+    restoring = true
     await nextTick()
+    restoring = false
     if (!props.visible || !log.value || state.loading) return
     log.value.scrollTop = state.follow ? log.value.scrollHeight : state.scrollTop
+    state.scrollTop = log.value.scrollTop
     state.unread.delete(state.current)
 }
 
@@ -168,13 +177,9 @@ watch(
     },
     { immediate: true },
 )
-// 首段挂载和结束时跟随，后续分批渲染完成才滚动，避免每个增量触发布局。
-watch(
-    [last, () => !!last.value?.answer?.trim(), () => state.active, () => wb?.cards.get(state.active)?.length],
-    follow,
-    { flush: 'post' },
-)
-watch([() => props.visible, () => state.current, () => state.loading], restore, { flush: 'post' })
+// 首段和后续增量由 Markdown 排版后通知。非流式回执与工具卡等子组件挂载后再跟随。
+watch([last, () => state.active, () => wb?.cards.get(state.active)?.length], () => nextTick(follow), { flush: 'post' })
+watch([() => props.visible, () => state.current, () => state.loading], restore)
 
 watch(
     focusRequest,
@@ -317,7 +322,7 @@ function resumeFollow() {
                             :source="turn.answer"
                             :streaming="turn.id === state.active && !state.stopping"
                             handle-links
-                            @rendered="follow"
+                            @rendered="turn === last && follow()"
                             @open-link="openLink"
                         />
                     </div>

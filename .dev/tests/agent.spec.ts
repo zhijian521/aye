@@ -16,6 +16,7 @@ import type {
 } from '../../app/src/contracts/agent-provider'
 import type { ProjectWork, TeamActivity, WorkDecision, WorkInput } from '../../app/src/contracts/agent-projects'
 import type { AgentTeamLibrary } from '../../app/src/contracts/agent-teams'
+import type { ProjectBoard, ProjectTodoCommand } from '../../app/src/contracts/project-todos'
 
 type SoloWorkInput = Omit<WorkInput, 'team'>
 
@@ -4802,7 +4803,7 @@ async function selectWorkbenchMode(page: Page, permission: Locator, mode: 'read'
 
 async function openWorkbenchTools(page: Page) {
     await page.addInitScript(() => {
-        let board = { revision: 0, projects: [] as unknown[] }
+        let board: ProjectBoard = { revision: 0, projects: [] }
         const modules = new Map<string, { version: number; data: unknown }>()
         const fixture = {
             writes: 0,
@@ -4835,14 +4836,34 @@ async function openWorkbenchTools(page: Page) {
         }
         Object.assign(window, {
             fixture,
-            testWorkspace: (q: { op: string; kind: string; board: typeof board; version: number; data: unknown }) => {
+            testWorkspace: (q: {
+                op: string
+                kind: string
+                board?: ProjectBoard
+                command?: ProjectTodoCommand
+                expected: number
+                version: number
+                data: unknown
+            }) => {
                 if (q.op === 'select') return { id: 'guest', lease: 'fixture', owner: null, settings: {} }
                 if (q.op === 'board') return structuredClone(board)
                 if (q.op === 'save') {
                     if (fixture.conflict) throw 'conflict'
                     fixture.writes++
                     if (fixture.failAt === fixture.writes) throw 'full'
-                    board = structuredClone(q.board)
+                    if (q.expected !== board.revision) throw 'conflict'
+                    const change = q.command
+                    if (q.board) board = structuredClone(q.board)
+                    else if (change?.type === 'task.complete') {
+                        const task = board.projects
+                            .find((p) => p.id === change.projectId)
+                            ?.tasks.find((t) => t.id === change.id)
+                        if (!task) throw 'conflict'
+                        task.completed = change.completed
+                        if (change.completed) task.completedOn = change.completedOn
+                        else delete task.completedOn
+                        board.revision++
+                    } else throw 'invalid'
                     if (fixture.lost) {
                         fixture.lost = false
                         throw 'busy'

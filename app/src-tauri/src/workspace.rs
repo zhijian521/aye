@@ -248,6 +248,10 @@ fn mutate(db: &Connection, space: &str, req: &Value) -> Result<Value> {
             if rev != number(&req["expected"])? {
                 return Err(Error::Conflict);
             }
+            if req.get("board").is_none() {
+                board::complete(db, space, &req["command"], rev)?;
+                return Ok(json!(true));
+            }
             let next = &req["board"];
             if number(&next["revision"])? != rev + 1 {
                 return Err(Error::Invalid);

@@ -11,6 +11,211 @@ fn local(db: &mut Connection) -> Value {
 }
 
 #[test]
+#[ignore = "manual release benchmark using isolated SQLite files"]
+fn benchmark_task_completion() {
+    const WARMUP: usize = 5;
+    const RUNS: usize = WARMUP + 40;
+    fn timings(mut values: Vec<u128>) -> String {
+        values.sort_unstable();
+        let half = values.len() / 2;
+        let median = (values[half - 1] + values[half]) / 2;
+        let p95 = values[(values.len() * 95).div_ceil(100) - 1];
+        format!("{median}/{p95}")
+    }
+    for account in [false, true] {
+        for count in [10, 100, 1000] {
+            for delta in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let path = dir.path().join("board.db");
+                let mut db = open(&path).unwrap();
+                let mode = if account { "account" } else { "local" };
+                let space = execute(
+                    &mut db,
+                    &json!({"op":"select","mode":mode}),
+                    Some("benchmark"),
+                )
+                .unwrap();
+                let mut board = sample();
+                let template = &board["projects"][0]["tasks"][0];
+                let tasks = (0..count)
+                    .map(|i| {
+                        let mut task = template.clone();
+                        task["id"] = json!(format!("10000000-0000-4000-8000-{i:012}"));
+                        task
+                    })
+                    .collect();
+                board["projects"][0]["tasks"] = Value::Array(tasks);
+                board::write(&db, space["id"].as_str().unwrap(), &board).unwrap();
+                drop(db);
+                let read = json!({"op":"board","lease":space["lease"]});
+                let mut totals = Vec::new();
+                let mut bytes = 0;
+                for i in 0..RUNS {
+                    let elapsed = if delta {
+                        0
+                    } else {
+                        let start = std::time::Instant::now();
+                        let stored = execute(&mut open(&path).unwrap(), &read, None).unwrap();
+                        let elapsed = start.elapsed().as_micros();
+                        assert_eq!(stored, board);
+                        elapsed
+                    };
+                    let mut next = board;
+                    let done = i % 2 == 0;
+                    let mut command = json!({"type":"task.complete","projectId":next["projects"][0]["id"],
+                    "id":next["projects"][0]["tasks"][0]["id"],"completed":done});
+                    let task = &mut next["projects"][0]["tasks"][0];
+                    task["completed"] = json!(done);
+                    if done {
+                        command["completedOn"] = json!("2026-12-19");
+                        task["completedOn"] = command["completedOn"].clone();
+                    } else {
+                        task.as_object_mut().unwrap().remove("completedOn");
+                    }
+                    next["revision"] = json!(5 + i);
+                    let mut req = json!({"op":"save","lease":space["lease"],"command":command,
+                    "expected":4+i,"operation":uuid()});
+                    if !delta {
+                        req["board"] = next.clone();
+                    }
+                    bytes = req.to_string().len();
+                    let start = std::time::Instant::now();
+                    assert_eq!(
+                        execute(&mut open(&path).unwrap(), &req, None).unwrap(),
+                        true
+                    );
+                    let saved = start.elapsed().as_micros();
+                    if i >= WARMUP {
+                        totals.push(elapsed + saved);
+                    }
+                    board = next;
+                }
+                let mut db = open(&path).unwrap();
+                assert_eq!(execute(&mut db, &read, None).unwrap(), board);
+                for (table, expected) in [
+                    ("operation_results", RUNS),
+                    ("pending", if account { RUNS } else { 0 }),
+                ] {
+                    let n: usize = db
+                        .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+                        .unwrap();
+                    assert_eq!(n, expected);
+                }
+                println!(
+                    "{mode} n={count} delta={delta} bytes={bytes} us p50/p95={}",
+                    timings(totals)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn single_completion_preserves_board_and_queues_once() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let space = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("user"),
+    )
+    .unwrap();
+    let key = text(&space["id"]).unwrap();
+    let mut expected = sample();
+    expected["lastSync"] = json!({"localRevision":2,"cloudRevision":3});
+    board::write(&db, key, &expected).unwrap();
+    let project = &expected["projects"][0];
+    let task = project["tasks"][0].clone();
+    let save = json!({"op":"save","lease":space["lease"],"expected":4,"operation":uuid(),
+        "command":{"type":"task.complete","projectId":project["id"],"id":task["id"],
+            "completed":true,"completedOn":"2026-12-19"}});
+    for _ in 0..2 {
+        assert_eq!(execute(&mut db, &save, None).unwrap(), true);
+    }
+    let mut competing = save.clone();
+    competing["operation"] = json!(uuid());
+    assert_eq!(execute(&mut db, &competing, None), Err(Error::Conflict));
+    expected["revision"] = json!(5);
+    expected["projects"][0]["tasks"][0]["completed"] = json!(true);
+    expected["projects"][0]["tasks"][0]["completedOn"] = json!("2026-12-19");
+    assert_eq!(board::read(&db, key).unwrap(), expected);
+    let queue = json!({"op":"queue","lease":space["lease"]});
+    let queued = execute(&mut db, &queue, None).unwrap();
+    assert_eq!(
+        queued["body"],
+        json!({"base":task,"command":save["command"]})
+    );
+    assert_eq!(queued["revision"], 5);
+    assert_eq!(queued["operation"], save["operation"]);
+    let mut undo = save.clone();
+    undo["expected"] = json!(5);
+    undo["command"]["completed"] = json!(false);
+    undo["command"]
+        .as_object_mut()
+        .unwrap()
+        .remove("completedOn");
+    assert_eq!(execute(&mut db, &undo, None), Err(Error::Conflict));
+    undo["operation"] = json!(uuid());
+    db.execute_batch("CREATE TEMP TRIGGER fail_queue BEFORE INSERT ON pending BEGIN SELECT RAISE(ABORT,'failed'); END;").unwrap();
+    assert!(execute(&mut db, &undo, None).is_err());
+    assert_eq!(board::read(&db, key).unwrap(), expected);
+    db.execute_batch("DROP TRIGGER fail_queue").unwrap();
+    execute(&mut db, &undo, None).unwrap();
+    expected["revision"] = json!(6);
+    expected["projects"][0]["tasks"][0] = task;
+    assert_eq!(board::read(&db, key).unwrap(), expected);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM pending", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
+    local(&mut db);
+    assert_eq!(execute(&mut db, &save, None), Err(Error::Changed));
+}
+
+#[test]
+fn single_completion_rejects_invalid_or_inactive_targets() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let lease = local(&mut db);
+    let mut original = sample();
+    board::write(&db, "guest", &original).unwrap();
+    let project = &original["projects"][0];
+    let save = json!({"op":"save","lease":lease,"expected":4,"operation":uuid(),
+        "command":{"type":"task.complete","projectId":project["id"],"id":project["tasks"][0]["id"],
+            "completed":true,"completedOn":"2026-12-19"}});
+    for (field, value) in [
+        ("type", json!("task.edit")),
+        ("completedOn", json!("2026-02-29")),
+        ("completedOn", Value::Null),
+        ("title", json!("unexpected")),
+        ("projectId", json!("missing")),
+        ("id", json!("missing")),
+        ("completed", json!(false)),
+    ] {
+        let mut invalid = save.clone();
+        invalid["command"][field] = value;
+        assert!(execute(&mut db, &invalid, None).is_err(), "{field}");
+    }
+    let mut full = save.clone();
+    full["board"] = original.clone();
+    full["board"]["revision"] = json!(5);
+    full["board"]["projects"][1]["title"] = json!("");
+    assert_eq!(execute(&mut db, &full, None), Err(Error::Invalid));
+    assert_eq!(board::read(&db, "guest").unwrap(), original);
+    db.execute(
+        "INSERT INTO archives(space,id,project,task,project_title,title,description,archived,snapshot)
+         VALUES('guest',?,?,?,'project','task','','2026-12-18','{}')",
+        params![uuid(),text(&save["command"]["projectId"]).unwrap(),text(&save["command"]["id"]).unwrap()],
+    ).unwrap();
+    assert_eq!(execute(&mut db, &save, None), Err(Error::Conflict));
+    db.execute("UPDATE archives SET restored='2026-12-19'", [])
+        .unwrap();
+    original["projects"][0]["archived"] = json!(true);
+    board::write(&db, "guest", &original).unwrap();
+    assert_eq!(execute(&mut db, &save, None), Err(Error::Conflict));
+    assert_eq!(board::read(&db, "guest").unwrap(), original);
+}
+
+#[test]
 fn restart_backup_and_isolation() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("test.db");

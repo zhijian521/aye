@@ -47,6 +47,10 @@
 
 ## 待办与习惯的同步验收
 
+桌面端勾选与撤销沿用工作区 `save`，只传 `task.complete`、原版本与操作 ID。完成日取操作当时的本地日期，撤销移除完成日。原生端按租约、版本、项目和任务核对，在同一事务内更新目标、版本、回执及账号待传记录。冲突重读，失败不发布成功状态。携带 `board` 的请求仍按全量校验处理，其他命令不能省略清单。网页与远端协议保持不变。
+
+单条完成与撤销的性能对照使用临时文件库，运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked benchmark_task_completion -- --ignored --nocapture --test-threads=1`。分别核对访客和账号空间的版本、任务内容、操作回执与待传数量。耗时只包含原生工作区调用，不含编译、页面渲染和网络。
+
 - Windows 的首页、日历和待办经 [desktop-board](../../app/src/features/project-todos/desktop-board.ts) 读写同一 SQLite 空间。网页清单可从[网页预览](../../app/src/features/project-todos/WebDataExport.vue)导出，在桌面端恢复到独立空间。
 - [后台传输](../../app/src/features/project-todos/transfer.ts)按原始操作 ID 补传。保存唤醒、联网、前台和每 30 秒检查。测试暂停、限流、断网重启、响应丢失与重复回执。冲突处理前保留两份内容。
 - 设置 → 账号 → 数据与同步中核对账号、数量与历史范围。复制活动清单会创建新 ID，原本机空间和已归档历史保留。

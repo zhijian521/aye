@@ -111,6 +111,59 @@ pub(super) fn read(db: &Connection, space: &str) -> Result<Value> {
     Ok(board)
 }
 
+// Completion never changes membership or ordering. Keep the stored task as the
+// source of all other fields and commit through the same revision/outbox transaction.
+pub(super) fn complete(db: &Connection, space: &str, command: &Value, rev: i64) -> Result<()> {
+    let done = command["completed"].as_bool().ok_or(Error::Invalid)?;
+    if command["type"] != "task.complete"
+        || done != command.get("completedOn").is_some()
+        || command
+            .as_object()
+            .ok_or(Error::Invalid)?
+            .keys()
+            .any(|field| {
+                !matches!(
+                    field.as_str(),
+                    "type" | "projectId" | "id" | "completed" | "completedOn"
+                )
+            })
+        || done && !crate::earnings::valid_day(text(&command["completedOn"])?)
+    {
+        return Err(Error::Invalid);
+    }
+    let id = identifier(command)?;
+    let project = text(&command["projectId"])?;
+    let revision = number(&json!(rev + 1))?;
+    let raw: String = db.query_row(
+        "SELECT t.data FROM tasks t JOIN projects p ON p.space=t.space AND p.id=t.project
+         WHERE t.space=?1 AND t.project=?2 AND t.id=?3 AND json_extract(p.data,'$.archived')=0
+         AND NOT EXISTS (SELECT 1 FROM archives WHERE space=?1 AND project=?2 AND task=?3 AND restored IS NULL)",
+        params![space, project, id], |row| row.get(0)
+    ).optional()?.ok_or(Error::Conflict)?;
+    let mut task = decode(&raw)?;
+    if identifier(&task)? != id || task["completed"].as_bool().ok_or(Error::Invalid)? == done {
+        return Err(Error::Conflict);
+    }
+    task["completed"] = json!(done);
+    if done {
+        task["completedOn"] = command["completedOn"].clone();
+    } else {
+        task.as_object_mut()
+            .ok_or(Error::Invalid)?
+            .remove("completedOn");
+    }
+    validate_task(&task)?;
+    db.execute(
+        "UPDATE tasks SET data=? WHERE space=? AND project=? AND id=?",
+        params![task.to_string(), space, project, id],
+    )?;
+    db.execute(
+        "UPDATE spaces SET revision=? WHERE id=?",
+        params![revision, space],
+    )?;
+    Ok(())
+}
+
 // Replace only changed records. The enclosing transaction also commits the revision and outbox.
 pub(super) fn write(db: &Connection, space: &str, board: &Value) -> Result<()> {
     validate(board)?;

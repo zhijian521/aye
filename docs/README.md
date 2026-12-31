@@ -4,6 +4,8 @@
 
 ## 功能开发
 
+当前改进工作见 [Aye 全项目优化计划与实测记录](plans/aye-optimization.md)。长期约定见[重构验收](standards/development.md#重构验收)。
+
 | 要做的事 | 从哪里开始 |
 | --- | --- |
 | 改已有页面 | [模块索引](modules/README.md) → 对应功能的维护说明。输入 `npm run module:info -- agent.composer` 可直接查代码、调用方和用例 |

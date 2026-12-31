@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
 import type { ProjectBoard, ProjectTodoCommand } from '../../app/src/contracts/project-todos'
+import { createDesktopBoard } from '../../app/src/features/project-todos/desktop-board'
 import { saveLocalProjectBoard, validateWebBoard } from '../../app/src/features/project-todos/local-project-todos'
 import { createTodoQueries } from '../../app/src/features/project-todos/todo-queries'
 import { localDate, localDateAfter } from '../../app/src/features/project-todos/task-planning'
@@ -39,6 +40,65 @@ test('local todo writes follow the shared command contract', { tag: '@logic' }, 
     }
     expect(board.projects).toEqual(contract.finalProjects)
 })
+
+test(
+    'desktop completion commits one command and keeps previews isolated',
+    { tag: ['@logic', '@todos.sync'] },
+    async () => {
+        const requests: Record<string, unknown>[] = []
+        const request = async (req: Record<string, unknown>) => {
+            if (req.op === 'select') return { lease: req.mode, settings: {} }
+            requests.push(req)
+            if (req.op === 'board') return structuredClone(contract.initial)
+            if (req.operation === 'conflict') throw { code: 'conflict' }
+            if (req.operation === 'full') throw new Error('full')
+            return true
+        }
+        const storage = createWorkspace(request as Parameters<typeof createWorkspace>[0])
+        const space = await storage.select('local')
+        const desktop = createDesktopBoard(storage)
+        const base = structuredClone(contract.initial)
+        const project = base.projects[0]
+        const task = project.tasks[0]
+        const command = { type: 'task.complete' as const, projectId: project.id, id: task.id, completed: true }
+        const save = (operation: string, source = base, completed = true) =>
+            desktop.saveInSpace(space, source.revision, { ...command, completed }, operation, () => true, {
+                base: source,
+            })
+        const done = await save('first')
+        const completedOn = done.board.projects[0].tasks[0].completedOn
+        expect(completedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        expect(requests).toEqual([
+            {
+                op: 'save',
+                expected: base.revision,
+                operation: 'first',
+                lease: space.lease,
+                command: { ...command, completedOn },
+            },
+        ])
+        expect(done.board.projects[1]).toBe(base.projects[1])
+        expect(done.board.projects[0].tasks[1]).toBe(project.tasks[1])
+        expect(done.board.projects[0].tasks[0].plan).toBe(task.plan)
+        expect(base).toEqual(contract.initial)
+        expect(desktop.completed.value?.id).toBe(task.id)
+        const undone = await save('undo', done.board, false)
+        expect(undone.board.projects).toEqual(base.projects)
+        expect(requests[1].command).toEqual({ ...command, completed: false })
+        expect(undone.board.revision).toBe(base.revision + 2)
+        expect(storage.edited.value).toBe(2)
+        await save('noop', done.board)
+        expect(requests).toHaveLength(2)
+        await expect(save('full')).rejects.toThrow('full')
+        await expect(save('conflict')).resolves.toEqual({ status: 'conflict', board: contract.initial })
+        expect(requests.map((req) => req.op)).toEqual(['save', 'save', 'save', 'save', 'board'])
+        await storage.select('resume')
+        await expect(save('stale')).rejects.toThrow()
+        expect(requests).toHaveLength(5)
+        expect(storage.edited.value).toBe(2)
+        expect(base).toEqual(contract.initial)
+    },
+)
 
 test('web export rejects duplicate projects or tasks and leaves the source unchanged', { tag: '@logic' }, () => {
     const original = structuredClone(contract.initial)

@@ -2,6 +2,7 @@ import { shallowRef } from 'vue'
 import type { Workspace, Space } from '../../shared/workspace'
 import type {
     ProjectBoard,
+    ProjectTodoCommand,
     ProjectTodosApi,
     ProjectTask,
     TodoArchivePage,
@@ -10,7 +11,17 @@ import type {
     TodoArchiveStats,
 } from '../../contracts/project-todos'
 import { t } from '../../localization'
-import { saveLocalProjectBoard } from './local-project-todos'
+import { saveLocalProjectBoard, withCompletionDate } from './local-project-todos'
+
+// Only completion fields change. Share untouched tasks and plans with the visible snapshot.
+function copyForCompletion(base: ProjectBoard, command: Extract<ProjectTodoCommand, { type: 'task.complete' }>) {
+    const projects = base.projects.map((project) =>
+        project.id === command.projectId
+            ? { ...project, tasks: project.tasks.map((task) => (task.id === command.id ? { ...task } : task)) }
+            : project,
+    )
+    return { ...base, projects }
+}
 
 export function createDesktopBoard(workspace: Workspace) {
     const { ready } = workspace
@@ -60,24 +71,30 @@ export function createDesktopBoard(workspace: Workspace) {
     async function saveInSpace(
         space: Space,
         revision: number,
-        command: Parameters<ProjectTodosApi['save']>[1],
+        command: ProjectTodoCommand,
         operation: string,
         valid: () => boolean,
-    ) {
-        const board = await workspace.run<ProjectBoard>('board', {}, space)
+        view?: { base: ProjectBoard; preview?: (projects: ProjectBoard['projects']) => void },
+    ): ReturnType<ProjectTodosApi['save']> {
+        const board =
+            view && command.type === 'task.complete'
+                ? copyForCompletion(view.base, command)
+                : await workspace.run<ProjectBoard>('board', {}, space)
         const previous = board.revision
-        const result = saveLocalProjectBoard(board, revision, command, false)
-        if (!valid()) throw new Error(t('todos.sessionChanged'))
-        if (previous !== board.revision) {
-            try {
-                await workspace.run('save', { board, expected: previous, command, operation }, space)
-                modified()
-                if (space === workspace.current.value && command.type === 'task.complete' && command.completed)
-                    completed.value = { id: command.id }
-            } catch (error) {
-                if ((error as { code?: string })?.code !== 'conflict') throw error
-                return { status: 'conflict' as const, board: await workspace.run<ProjectBoard>('board', {}, space) }
-            }
+        const change = withCompletionDate(command)
+        const result = saveLocalProjectBoard(board, revision, change, false)
+        if (!valid() || space !== workspace.current.value) throw new Error(t('todos.sessionChanged'))
+        if (previous === board.revision) return result
+        view?.preview?.(board.projects)
+        const fields = { expected: previous, command: change, operation }
+        try {
+            await workspace.run('save', change.type === 'task.complete' ? fields : { ...fields, board }, space)
+            modified()
+            if (space === workspace.current.value && change.type === 'task.complete' && change.completed)
+                completed.value = { id: change.id }
+        } catch (error) {
+            if ((error as { code?: string })?.code !== 'conflict') throw error
+            return { status: 'conflict', board: await workspace.run<ProjectBoard>('board', {}, space) }
         }
         return result
     }

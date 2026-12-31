@@ -2,9 +2,8 @@ import { t } from '../../localization'
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { ProjectBoard, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import { applyProjectTodoCommand, localProjectTodos } from './local-project-todos'
+import { applyProjectTodoCommand, localProjectTodos, withCompletionDate } from './local-project-todos'
 import { conflictNotice, isTodoReorder, type ProjectTodosSync } from './project-todos-sync'
-import { localDate } from './task-planning'
 
 export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'calendar' | 'agenda') {
     const state = sync.state
@@ -100,22 +99,26 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
         const local = target === localApi.value
         saving.value = true
         try {
-            if (command.type === 'task.complete') {
-                const { projectId, id, completed } = command
-                const completedOn = completed ? localDate() : undefined
-                command = { type: 'task.complete', projectId, id, completed, ...(completedOn && { completedOn }) }
-            }
+            command = withCompletionDate(command)
             const currentView = view()
             const calendarPreview =
                 currentView === 'calendar' &&
                 (command.type === 'task.create' || (local && command.type === 'task.edit'))
-            const localPreview =
-                local && (isTodoReorder(command) || (command.type === 'task.complete' && currentView !== 'agenda'))
-            if (localPreview || calendarPreview) {
+            const desktop = local && space ? sync.desktopBoard : undefined
+            const previewCompletion = local && command.type === 'task.complete' && currentView !== 'agenda'
+            if ((local && isTodoReorder(command)) || (!desktop && previewCompletion) || calendarPreview) {
                 const projects = structuredClone(base.projects)
                 if (applyProjectTodoCommand(projects, command)) preview.value = { base, projects }
             }
-            const result = await target.save(base.revision, command)
+            const result =
+                desktop && space && command.type === 'task.complete'
+                    ? await desktop.saveInSpace(space, base.revision, command, crypto.randomUUID(), sameSession, {
+                          base,
+                          preview: (projects) => {
+                              if (previewCompletion) preview.value = { base, projects }
+                          },
+                      })
+                    : await target.save(base.revision, command)
             if (!sameSession()) return t('todos.sessionChanged')
             if ((local || result.pendingSync) && isLocal.value) {
                 ++loadId

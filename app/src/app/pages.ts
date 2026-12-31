@@ -34,7 +34,6 @@ import { createTeamActivity } from '../features/agent/team-activity'
 import type { AdminView, Destination } from '../features/account/admin/admin-api'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
-import SettingsPage from '../features/settings/SettingsPage.vue'
 import { useDesktopPet } from '../features/settings/desktop-pet'
 import { useWindowZoom } from '../features/settings/window-zoom'
 import { setWindowZoom } from '../desktop/window-zoom'
@@ -107,7 +106,10 @@ interface WorkspaceContext {
     projectSync: ProjectTodosSync
     habitSync: HabitSync
     onOpenSync: () => void
+    onOpenPetSettings: () => Promise<void>
+    onSettingsMounted: () => void
     accountSettings: () => VNode
+    prepareAccount: () => void
     serviceSettings: (checkNotes?: () => Promise<boolean>) => VNode
 }
 
@@ -475,10 +477,13 @@ export function createWorkspacePages({
     alarms,
     account,
     accountSettings,
+    prepareAccount,
     serviceSettings,
     projectSync,
     habitSync,
     onOpenSync,
+    onOpenPetSettings,
+    onSettingsMounted,
 }: WorkspaceContext) {
     const pet = desktop ? useDesktopPet(configurePet) : undefined
     const zoom = desktop ? useWindowZoom(setWindowZoom) : undefined
@@ -1197,6 +1202,7 @@ export function createWorkspacePages({
     const HabitPlanner = loadPage(() => import('../features/project-todos/habits/HabitPlanner.vue'))
     const NotesPage = loadPage(() => import('../features/notes/NotesPage.vue'))
     const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
+    const SettingsPage = loadPage(() => import('../features/settings/SettingsPage.vue'))
     const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
     const ReminderPage = loadPage(() => import('../features/reminders/ReminderPage.vue'))
     const CalendarPage = loadPage(() => import('../features/fantasy-assistant/tools/CalendarPage.vue'))
@@ -1729,6 +1735,7 @@ export function createWorkspacePages({
                 get label() {
                     return t('nav.settingsNav')
                 },
+                prepare: (id) => (id === accountSettingsId ? prepareAccount() : SettingsPage.prepare()),
                 groups: [
                     {
                         get label() {
@@ -1744,6 +1751,7 @@ export function createWorkspacePages({
                 return h(
                     SettingsPage,
                     {
+                        onVnodeMounted: onSettingsMounted,
                         pet,
                         petIcon: brandMark,
                         zoom,
@@ -1878,13 +1886,7 @@ export function createWorkspacePages({
         reminder() {
             reminders.editor.value = { quick: true }
         },
-        async settings() {
-            navigate('settings')
-            await nextTick()
-            const section = document.querySelector('[aria-labelledby="pet-settings-title"]')
-            section?.scrollIntoView({ block: 'center' })
-            section?.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true })
-        },
+        settings: onOpenPetSettings,
     }
 
     return {
@@ -1919,7 +1921,7 @@ function preparePages(pages: Record<string, { prepare(): void }>) {
     }
 }
 
-function loadPage<T extends Component>(loader: AsyncComponentLoader<T>) {
+export function loadPage<T extends Component>(loader: AsyncComponentLoader<T>) {
     let pending: ReturnType<typeof loader> | undefined
     function request() {
         return (pending ??= loader().catch((error) => {

@@ -566,7 +566,7 @@ watch(shortcutSettings.scope, () => {
                 :title="t('home.editShortcuts')"
                 :close-label="t('common.closeDialog')"
             >
-                <div class="shortcut-options">
+                <div v-if="editing" class="shortcut-options">
                     <section v-for="group in groups" :key="group.id" class="shortcut-group">
                         <h3>{{ group.label }}</h3>
                         <div class="shortcut-option-grid" role="group" :aria-label="group.label">

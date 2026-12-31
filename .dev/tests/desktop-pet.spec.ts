@@ -135,6 +135,8 @@ test('the 112px cat keeps a clear outline and legible whiskers while breathing',
             return { height: path.getBoundingClientRect().height, stroke: stroke * matrix.d }
         }, time)
     const rest = await measure(0)
+    // 静置时两次绘制之间保持同一姿势，避免随显示器刷新率反复重绘。
+    expect(await measure(50)).toEqual(rest)
     const inhale = await measure(2000)
     expect(rest.stroke).toBeGreaterThanOrEqual(0.5)
     expect(inhale.height).toBeGreaterThan(rest.height)
@@ -1366,6 +1368,24 @@ test(
         expect(calls).not.toContain('show_reminder_notification')
     },
 )
+
+test('loading pet settings respects keyboard focus moved during navigation', async ({ page }) => {
+    const { send } = await assistant(page)
+    let release!: () => void
+    const ready = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/SettingsPage*', async (route) => {
+        await ready
+        await route.continue()
+    })
+    await send('settings')
+    const account = page.getByRole('button', { name: '账号', exact: true })
+    await account.focus()
+    release()
+    await expect(page.getByRole('switch', { name: '桌面宠物' })).toBeVisible()
+    await expect(account).toBeFocused()
+    await send('settings')
+    await expect(page.getByRole('switch', { name: '桌面宠物' })).toBeFocused()
+})
 
 test('six shortcuts open the existing tools with keyboard focus and a one-time alarm', async ({ page }) => {
     await page.setViewportSize(compactViewport)

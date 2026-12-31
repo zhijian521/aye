@@ -11,6 +11,7 @@
     "habits.deleteDescription": "Delete “{title}” and all its check-ins? The note will be kept.",
     "habits.deleted": "Plan deleted",
     "habits.empty": "No plans yet",
+    "habits.firstPlan": "Create your first plan",
     "habits.emptyRecords": "No entries",
     "habits.goal": "{period} · {amount}",
     "habits.history": "Activity log · {count}",

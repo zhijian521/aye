@@ -2190,9 +2190,40 @@ test('slot catalog and pet skills keep previous snapshots independent even when 
     expect(await history.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
-test('sharing exports the reviewed PNG, excludes private fields and permits clipboard retry', async ({ page }) => {
-    // 减少动效时切换区服或重新打开后，预览偶发停在「正在生成预览…」，原因待查，暂按真实动效验证。
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
+test('failed PNG encoding keeps the preview and allows a fresh download', async ({ page }) => {
+    await mockCharacters(page, [
+        {
+            draft: {
+                id: 'p1',
+                name: '青竹',
+                server: '',
+                school: '龙宫',
+                level: 100,
+                metrics: [],
+                equipment: [],
+                pets: [],
+            },
+            revision: 1,
+            savedAt: '2026-12-19T10:00:00Z',
+        },
+    ])
+    const section = await openRoster(page)
+    await chooseProfileAction(section, '分享档案')
+    const share = page.getByRole('dialog', { name: '分享角色档案' })
+    const download = share.getByRole('button', { name: '下载 PNG' })
+    await expect(share.locator('canvas')).toBeVisible()
+    await page.context().route('**/*profile-png.worker*', (route) => route.abort(), { times: 1 })
+    await download.press('Enter')
+    await expect(share.getByRole('status')).toContainText('无法生成图片')
+    await expect(share.locator('canvas')).toBeVisible()
+    const saved = page.waitForEvent('download')
+    await download.press('Enter')
+    expect((await saved).suggestedFilename()).toBe('aye-character.png')
+})
+
+test('sharing exports the reviewed PNG, excludes private fields and permits clipboard retry', async ({
+    page,
+}, info) => {
     await mockCharacters(page, [
         {
             revision: 1,
@@ -2258,6 +2289,10 @@ test('sharing exports the reviewed PNG, excludes private fields and permits clip
     })
     const section = await openRoster(page)
     const share = page.getByRole('dialog', { name: '分享角色档案' })
+    const pngJobs: string[] = []
+    page.on('worker', (worker) => {
+        if (worker.url().includes('profile-png.worker')) pngJobs.push(worker.url())
+    })
     await chooseProfileAction(section, '分享档案')
     const preview = share.locator('canvas')
     await expect(share.getByRole('img', { name: '角色长图预览' })).toContainClass('is-raised')
@@ -2280,13 +2315,24 @@ test('sharing exports the reviewed PNG, excludes private fields and permits clip
     await expect(preview).toHaveAttribute('data-drawn', /测试区服/)
     await expect(preview).not.toHaveAttribute('data-drawn', /private-role|98765432|私人|不要分享|pet-2001/)
     const copy = share.getByRole('button', { name: '复制图片' })
+    expect(pngJobs).toHaveLength(0)
+    await share.screenshot({ path: info.outputPath('share-wide.png') })
+    await page.setViewportSize(minimumViewport)
     await copy.click()
     await expect(share.getByRole('status')).toContainText('未能复制')
     await copy.click()
     await expect(share.getByRole('status')).toContainText('已复制')
+    await share.screenshot({ path: info.outputPath('share-minimum.png') })
+    const download = page.waitForEvent('download')
+    await share.getByRole('button', { name: '下载 PNG' }).click()
+    expect((await download).suggestedFilename()).toBe('aye-character.png')
+    expect(pngJobs).toHaveLength(1)
     await share.press('Escape')
     await chooseProfileAction(section, '分享档案')
     await expect(share.getByRole('checkbox')).not.toBeChecked()
     await expect(preview).toHaveAttribute('data-drawn', /清溪/)
     await expect(preview).not.toHaveAttribute('data-drawn', /测试区服/)
+    await copy.click()
+    await expect(share.getByRole('status')).toContainText('已复制')
+    expect(pngJobs).toHaveLength(2)
 })

@@ -304,9 +304,15 @@ async function submit() {
                     ><Button size="sm" @click="sync.refresh()">{{ t('common.reload') }}</Button></template
                 ></InlineNotice
             >
-            <SurfacePanel v-else-if="!current"
-                ><EmptyState variant="page" :icon="I.TargetIcon" :title="t('habits.empty')"
-            /></SurfacePanel>
+            <SurfacePanel v-else-if="!current" variant="raised">
+                <EmptyState variant="page" :icon="I.TargetIcon" :title="t('habits.empty')">
+                    <template #actions>
+                        <Button size="sm" variant="primary" :disabled="!canCreate" @click="editPlan()">
+                            {{ t('habits.firstPlan') }}
+                        </Button>
+                    </template>
+                </EmptyState>
+            </SurfacePanel>
             <template v-else>
                 <PlanBanner
                     :title="current.title"

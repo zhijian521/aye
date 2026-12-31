@@ -30,9 +30,6 @@ import { listenPetActions } from '../desktop/pet'
 import PetAssistant from '../features/settings/PetAssistant.vue'
 import { createAlarms } from '../features/fantasy-assistant/tools/alarms'
 import { createHabitSync } from '../features/project-todos/habits/habit-sync'
-import WebDataExport from '../features/project-todos/WebDataExport.vue'
-import WorkspaceSettings from '../features/project-todos/WorkspaceSettings.vue'
-import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import TeamActivity from '../features/agent/TeamActivity.vue'
 import QuickInputDialog from '../features/workbench/QuickInputDialog.vue'
@@ -52,7 +49,7 @@ import {
 } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
-import { accountSettingsId, createWorkspacePages, notesPageId } from './pages'
+import { accountSettingsId, createWorkspacePages, loadPage, notesPageId } from './pages'
 import type { WorkspacePage, WorkspacePageId } from './pages'
 import userAvatar from './user-avatar.png'
 import WorkspaceProfileEntry from './WorkspaceProfileEntry.vue'
@@ -74,6 +71,9 @@ const account = createAccount({
 const { available: accountAvailable } = account
 const loginOpen = ref(false)
 const accountSyncId = useId()
+const WorkspaceSettings = loadPage(() => import('../features/project-todos/WorkspaceSettings.vue'))
+const ProjectSyncSettings = loadPage(() => import('../features/project-todos/ProjectSyncSettings.vue'))
+const WebDataExport = loadPage(() => import('../features/project-todos/WebDataExport.vue'))
 const todoSession = computed(() => {
     const owner = account.workspaceOwner.value
     if (account.user.value && owner) return { owner, session: account.sessionId.value }
@@ -201,6 +201,15 @@ const {
     activePage: page,
     enterAgent: (id) => activatePage('agent', id),
     onOpenSync: openProjectSyncSettings,
+    onOpenPetSettings: () => openSettingsSection('pet'),
+    onSettingsMounted: focusSettingsSection,
+    prepareAccount: () => {
+        if (workspace) WorkspaceSettings.prepare()
+        else {
+            if (!desktop) WebDataExport.prepare()
+            if (account.user.value) ProjectSyncSettings.prepare()
+        }
+    },
     serviceSettings: (checkNotes) => h(ServiceSettings, { account, checkNotes }),
     accountSettings: () =>
         h(
@@ -217,6 +226,7 @@ const {
                     workspace
                         ? h(WorkspaceSettings, {
                               id: accountSyncId,
+                              onVnodeMounted: focusSettingsSection,
                               sync: projectSync,
                               inspect: account.inspectTodos,
                               providerRevision: account.providerRevision.value,
@@ -283,6 +293,7 @@ const {
                         ? undefined
                         : h(ProjectSyncSettings, {
                               id: accountSyncId,
+                              onVnodeMounted: focusSettingsSection,
                               sync: projectSync,
                               habits: habitSync,
                               notes: notesSync,
@@ -505,14 +516,45 @@ function openNotesConflict() {
     notesSyncOpen.value = true
 }
 
-async function openProjectSyncSettings() {
-    if (!account.user.value) return
-    activatePage('settings', accountSettingsId)
-    revealSidebar()
+// 直达设置时先完成页面导航，再等待目标面板。加载期间转移焦点就不再打断用户。
+type SettingsSection = 'sync' | 'pet'
+let pendingFocus: { section: SettingsSection; from?: Element | null } | undefined
+watch(
+    [page, selectedPageId, account.sessionId],
+    () => {
+        pendingFocus = undefined
+    },
+    { flush: 'sync' },
+)
+
+function openProjectSyncSettings() {
+    if (account.user.value) void openSettingsSection('sync')
+}
+
+async function openSettingsSection(section: SettingsSection) {
+    activatePage('settings', section === 'sync' ? accountSettingsId : undefined)
+    if (section === 'sync') revealSidebar()
+    const request = { section }
+    pendingFocus = request
     await nextTick()
-    const section = document.getElementById(accountSyncId)
-    section?.scrollIntoView({ block: 'start' })
-    section?.focus({ preventScroll: true })
+    if (pendingFocus !== request) return
+    pendingFocus.from = document.activeElement
+    focusSettingsSection()
+}
+
+function focusSettingsSection() {
+    if (!pendingFocus || pendingFocus.from === undefined) return
+    const sync = pendingFocus.section === 'sync'
+    const section = sync
+        ? document.getElementById(accountSyncId)
+        : document.querySelector('[aria-labelledby="pet-settings-title"]')
+    if (!section) return
+    const { from } = pendingFocus
+    pendingFocus = undefined
+    if (document.activeElement !== from) return
+    section.scrollIntoView({ block: sync ? 'start' : 'center' })
+    const target = sync ? section : section.querySelector('[role="switch"]')
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true })
 }
 
 function revealPage(content: HTMLElement) {

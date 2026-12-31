@@ -763,9 +763,10 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
                         <EmptyState
                             v-else
                             class="folder-empty"
+                            variant="page"
+                            :icon="ZhijianIcons.BookOpenIcon"
                             :title="tree.length ? t('notes.emptyFolder') : t('notes.emptyLibrary')"
                         >
-                            <template #icon><ZhijianIcons.BookOpenIcon class="zj-icon" aria-hidden="true" /></template>
                             <template #actions>
                                 <Button size="sm" variant="primary" :disabled="busy" @click="perform(createDocument)">
                                     <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template
@@ -1203,14 +1204,6 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
     align-self: center;
     justify-self: center;
     padding-block: 12px;
-}
-.folder-empty :deep(.empty-icon) {
-    margin-bottom: 12px;
-    color: var(--zj-focus);
-}
-.folder-empty :deep(.empty-title) {
-    color: var(--zj-ink);
-    font-size: var(--zj-text-section, 15px);
 }
 .folder-children {
     align-content: start;

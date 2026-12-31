@@ -291,7 +291,8 @@ body {
         --offset: 0%;
     }
     .cat {
-        animation: breathe 4s ease-in-out infinite;
+        /* 胸口全程只移动约两像素，分步绘制避免静置时每帧重绘整只猫。 */
+        animation: breathe 4s steps(16) infinite;
         transform: scale(
             calc(1 - 0.007 * var(--breath) - 0.025 * var(--lift)),
             calc(1 + 0.023 * var(--breath) + 0.045 * var(--lift))
@@ -376,7 +377,7 @@ body {
         transform: scaleY(var(--lid));
     }
     [data-mood='awake'] .eyes {
-        animation: blink 5.2s linear infinite;
+        animation: blink 5.2s steps(6) infinite;
     }
     .eye {
         transform-origin: 512px 436px;

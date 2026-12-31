@@ -28,6 +28,11 @@ test('tracks daily minutes, weekly counts and monthly counts across local calend
 
     const manager = page.locator('.plans-page')
     await expect(manager.locator('.empty-state .empty-title')).toHaveText('暂无计划')
+    const firstPlan = manager.getByRole('button', { name: '创建第一个计划' })
+    await firstPlan.press('Enter')
+    await expect(page.getByLabel('计划名称')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(firstPlan).toBeFocused()
     await expect(page.getByRole('button', { name: '新建计划', exact: true })).toHaveCount(1)
     await expect(page.getByRole('button', { name: '新增习惯' })).toHaveCount(0)
     await expect(manager.getByRole('heading', { name: '周期目标', exact: true })).toHaveCount(0)

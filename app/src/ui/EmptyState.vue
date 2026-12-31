@@ -45,22 +45,44 @@ defineProps<{ title: string; description?: string; icon?: Component; variant?: '
 }
 .empty-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
     gap: 8px;
     margin-top: 12px;
 }
 .is-page {
-    padding-block: 44px;
+    padding-block: clamp(28px, 5vh, 44px);
     font-size: var(--zj-text-body, 14px);
 }
+.is-page .empty-title {
+    color: var(--zj-ink);
+}
 .is-page .empty-icon {
-    margin-bottom: 14px;
+    --_accent: var(--zj-button-primary-surface, currentColor);
+    position: relative;
+    isolation: isolate;
+    inline-size: 56px;
+    block-size: 56px;
+    margin: 0 auto 14px;
+    border-radius: calc(var(--zj-radius, 10px) + 7px);
+    background: linear-gradient(145deg, var(--zj-surface), color-mix(in srgb, var(--_accent) 9%, var(--zj-surface)));
+    box-shadow: var(--zj-shadow-sm);
+}
+.is-page .empty-icon::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -1px;
+    border: 1px solid color-mix(in srgb, var(--_accent) 21%, transparent);
+    border-radius: inherit;
+    transform: rotate(-12deg);
+    pointer-events: none;
 }
 .is-page .empty-icon :slotted(.zj-icon),
 .is-page .empty-icon .zj-icon {
     width: 32px;
     height: 32px;
-    color: var(--zj-button-primary-surface);
+    color: color-mix(in srgb, var(--_accent) 72%, var(--zj-ink));
 }
 .is-page .empty-description {
     margin-top: 6px;

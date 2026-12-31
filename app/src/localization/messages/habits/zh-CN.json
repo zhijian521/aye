@@ -11,6 +11,7 @@
     "habits.deleteDescription": "确定删除「{title}」？计划和全部打卡记录将一并删除，原笔记会保留。",
     "habits.deleted": "已删除计划",
     "habits.empty": "暂无计划",
+    "habits.firstPlan": "创建第一个计划",
     "habits.emptyRecords": "暂无记录",
     "habits.goal": "{period} {amount}",
     "habits.history": "日常记录 · {count}",

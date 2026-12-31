@@ -158,7 +158,9 @@ Aye 按自身的数据结构、界面和权限实现梦幻助手。识别模块�
 
 角色档案和养成目标共用[成长记录](../../app/src/features/fantasy-assistant/characters/CharacterHistory.vue)，默认比较最近两版。左右反光面板各自选择版本，支持最近 30 版，可一键回到「最近两版」。按字段和装备部位逐行对齐，只列出变化。只有两边都有数值时才计算增减，新增、清空和数值 0 分开显示。装备和召唤兽按完整条目抵消相同项，保留同名重复项的数量，不根据名字推断物品身份。下方按时间展开快照查看各版的[物品与召唤兽详情](../../app/src/features/fantasy-assistant/characters/CharacterHistoryAsset.vue)，只有一版时直接展开。两处入口联测 `npm run test:module -- fantasy.characters fantasy.goals`。
 
-「分享档案」在本机按当前主题生成 [PNG](../../app/src/features/fantasy-assistant/characters/profile-card.ts)。属性、技能和修炼用浮起面板并列展示，经验按整万显示，穿戴装备逐件展示悬浮卡中的已知属性，召唤兽展示名称、等级和技能。预览可放大，复制和下载共用同一张原图。每次打开默认隐藏服务器，图片排除内部编号、游戏 ID、帮派、备注、未识别详情和召唤兽详情。名称、自定义指标和装备字段值会显示，分享前请核对。图片生成失败可重试，剪贴板写入失败时可重试或直接下载。
+「分享档案」在本机按当前主题[绘制预览](../../app/src/features/fantasy-assistant/characters/profile-card.ts)。属性、技能和修炼用浮起面板并列展示，经验按整万显示，穿戴装备逐件展示悬浮卡中的已知属性，召唤兽展示名称、等级和技能。每次打开默认隐藏服务器，图片排除内部编号、游戏 ID、帮派、备注、未识别详情和召唤兽详情。名称、自定义指标和装备字段值会显示，分享前请核对。
+
+预览可放大，无需等待 PNG 编码。首次复制或下载时由[本机 Worker](../../app/src/features/fantasy-assistant/characters/profile-png.worker.ts)编码当前画布，两种操作和剪贴板重试共用该图片。编码失败时保留预览，重新点击即可重试。切换服务器显示、切换档案或关闭弹窗时清除旧图。回归时覆盖减少动态效果、切换服务器、关闭重开和失败重试。
 
 ## 养成目标
 

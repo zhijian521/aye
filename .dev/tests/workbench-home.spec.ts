@@ -515,6 +515,8 @@ test(
     async ({ page }) => {
         await page.goto('/')
         const opener = home(page).getByRole('button', { name: '修改快捷入口' })
+        await expect(opener).toBeVisible()
+        await expect(page.locator('.shortcut-option')).toHaveCount(0)
         await opener.click()
         const edit = page.getByRole('dialog', { name: '修改快捷入口' })
         const cards = edit.locator('.shortcut-option')
@@ -543,6 +545,7 @@ test(
         await expect(cards.locator('.shortcut-option-order')).toHaveText(['1', '2', '3', '5', '6', '7', '4', '8'])
         await edit.getByRole('button', { name: '保存' }).click()
         await expect(opener).toBeFocused()
+        await expect(page.locator('.shortcut-option')).toHaveCount(0)
         await page.setViewportSize(minimumViewport)
         await page.reload()
         const shortcuts = home(page).getByRole('region', { name: '快捷入口' })

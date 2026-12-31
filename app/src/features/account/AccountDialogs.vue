@@ -60,6 +60,7 @@ async function submit() {
 
 <template>
     <Dialog
+        v-if="open"
         :close-label="t('common.closeDialog')"
         class="account-dialog"
         v-model:open="open"

@@ -295,8 +295,27 @@ export async function renderProfileCard(draft: CharacterDraft, includeServer: bo
     ctx.textBaseline = 'middle'
     panels.forEach((draw) => draw())
     draws.forEach((draw) => draw())
-    const blob = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob((file) => (file ? resolve(file) : reject(new Error('png-unavailable'))), 'image/png'),
-    )
-    return { canvas, blob }
+    return canvas
+}
+
+// 只在导出时传一份预览快照。主线程的画布编码可能一直等待空闲帧。
+export async function encodeProfileCard(canvas: HTMLCanvasElement) {
+    const image = await createImageBitmap(canvas)
+    let worker: Worker | undefined
+    let timer: number | undefined
+    try {
+        return await new Promise<Blob>((resolve, reject) => {
+            worker = new Worker(new URL('./profile-png.worker.ts', import.meta.url), { type: 'module' })
+            const fail = () => reject(new Error('png-unavailable'))
+            worker.onerror = fail
+            worker.onmessageerror = fail
+            worker.onmessage = ({ data }) => (data instanceof Blob ? resolve(data) : fail())
+            timer = window.setTimeout(fail, 15_000)
+            worker.postMessage(image, [image])
+        })
+    } finally {
+        window.clearTimeout(timer)
+        worker?.terminate()
+        image.close()
+    }
 }

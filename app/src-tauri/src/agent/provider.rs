@@ -45,9 +45,9 @@ pub(super) type Result<T> = std::result::Result<T, Error>;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct ModelSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
-    effort: Option<String>,
+    pub(super) effort: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    context_window: Option<u32>,
+    pub(super) context_window: Option<u32>,
 }
 
 impl ModelSettings {
@@ -79,15 +79,11 @@ pub struct Draft {
 }
 
 impl Draft {
-    pub(super) fn project_window(&self, model: &str) -> Option<u32> {
-        self.settings_for(model).context_window
+    pub(super) fn supports_project_model(&self, model: &str) -> bool {
+        !model.is_empty() && (model == self.model || self.models.iter().any(|item| item == model))
     }
 
-    pub(super) fn project_effort(&self, model: &str) -> Option<String> {
-        self.settings_for(model).effort
-    }
-
-    fn settings_for(&self, model: &str) -> ModelSettings {
+    pub(super) fn settings_for(&self, model: &str) -> ModelSettings {
         if model == self.model {
             ModelSettings {
                 effort: self.effort.clone(),

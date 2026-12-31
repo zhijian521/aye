@@ -80,7 +80,7 @@ impl Snapshot {
             if member.model.is_empty() {
                 member.model.clone_from(&draft.model);
             }
-            if !supports(draft, &member.model) {
+            if !draft.supports_project_model(&member.model) {
                 return Err(Failure::TeamUnavailable);
             }
         }
@@ -146,7 +146,7 @@ impl Snapshot {
         self.team
             .members
             .iter()
-            .all(|member| supports(draft, &member.model))
+            .all(|member| draft.supports_project_model(&member.model))
     }
 
     // Keep the workspace read transaction through a receipt commit. It prevents
@@ -168,10 +168,6 @@ impl Snapshot {
         }
         Ok(db)
     }
-}
-
-fn supports(draft: &Draft, model: &str) -> bool {
-    !model.is_empty() && (model == draft.model || draft.models.iter().any(|item| item == model))
 }
 
 fn workspace(scope: &Scope) -> Result<Connection> {

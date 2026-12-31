@@ -226,6 +226,8 @@ fn independent_verifiers_share_the_budget_and_rerun_after_an_approved_repair() {
     let before = usage(&execution);
     let budget = execution.work().team.unwrap().budget();
     let pair: [Dispatch; 2] = execution.dispatches().try_into().ok().unwrap();
+    assert_eq!(pair[0].target.binding.profile.model, "code");
+    assert_eq!(pair[1].target.binding.profile.model, "fixture");
     assert_eq!(
         pair[0].budget.model_requests + pair[1].budget.model_requests,
         budget.model_requests - before["modelRequests"].as_u64().unwrap() as usize

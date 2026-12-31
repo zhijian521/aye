@@ -381,22 +381,30 @@ while ($true) {
     return probe.stdout.trim()
 }
 
-function engineProcesses() {
+function engineProcessIds() {
     const probe = spawnSync(
         'powershell.exe',
         [
             '-NoProfile',
             '-NonInteractive',
             '-Command',
-            '@(Get-CimInstance Win32_Process -Filter "Name=\'opencode.exe\'" | ' +
-                'Where-Object { $_.ExecutablePath -eq $env:AYE_TEST_ENGINE }).Count',
+            'Get-CimInstance Win32_Process -Filter "Name=\'opencode.exe\'" -ErrorAction Stop | ' +
+                'Where-Object { $_.ExecutablePath -eq $env:AYE_TEST_ENGINE } | Select-Object -ExpandProperty ProcessId',
         ],
         { env: { ...process.env, AYE_TEST_ENGINE: enginePath }, encoding: 'utf8', timeout: 10000 },
     )
     assert.ifError(probe.error)
     assert.equal(probe.status, 0, probe.stderr)
-    assert.match(probe.stdout.trim(), /^\d+$/)
-    return Number(probe.stdout.trim())
+    const output = probe.stdout.trim()
+    if (!output) return []
+    return output.split(/\s+/).map((id) => {
+        assert.match(id, /^[1-9]\d*$/)
+        return Number(id)
+    })
+}
+
+function engineProcesses() {
+    return engineProcessIds().length
 }
 
 function begin(tag) {
@@ -622,6 +630,8 @@ try {
     await expect(attempts.getByText(/退出码 0/)).toBeVisible()
     await assertTeamSample(project, 'clamped')
     const teamReceipt = savedProject(scenario).view
+    assert.equal(teamReceipt.model, 'aye-acceptance-lead')
+    assert.equal(teamReceipt.choice.model, teamReceipt.model)
     assert.equal(teamReceipt.access, 'read')
     assert.equal(teamReceipt.permission, 'ask')
     assert.equal(teamReceipt.status, 'completed')
@@ -693,6 +703,9 @@ try {
     teamDisconnected = false
     await openTeamTask('DESKTOP-TEAM-ENGINE-EXIT')
     await expect.poll(() => step, { timeout: 30000 }).toBe(1)
+    // Reloading the UI can start a short-lived self-check with the same executable.
+    const taskEngines = engineProcessIds()
+    assert.equal(taskEngines.length, 1)
     await page.reload()
     await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: 'Agent', exact: true }).click()
     await mode('工程开发')
@@ -701,20 +714,25 @@ try {
         .click()
     assert.equal(savedProject(scenario).view.status, 'planning')
     assert.equal(step, 1)
-    // The acceptance engine is a child of this isolated Aye instance and has a unique path.
+    await expect.poll(engineProcessIds, { timeout: 15000 }).toEqual(taskEngines)
     const stop = spawnSync(
         'powershell.exe',
         [
             '-NoProfile',
             '-NonInteractive',
             '-Command',
-            '$matches = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $env:AYE_TEST_PARENT) | ' +
+            '$engines = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $env:AYE_TEST_PARENT) -ErrorAction Stop | ' +
                 'Where-Object { $_.ExecutablePath -eq $env:AYE_TEST_ENGINE }); ' +
-                'if ($matches.Count -ne 1) { throw "Expected exactly one acceptance engine" }; ' +
-                'Stop-Process -Id $matches[0].ProcessId -Force -ErrorAction Stop',
+                'if ($engines.Count -ne 1 -or $engines[0].ProcessId -ne [uint32]$env:AYE_TEST_PID) { throw "Expected the original acceptance engine" }; ' +
+                'Stop-Process -Id $engines[0].ProcessId -Force -ErrorAction Stop',
         ],
         {
-            env: { ...process.env, AYE_TEST_PARENT: String(child.pid), AYE_TEST_ENGINE: enginePath },
+            env: {
+                ...process.env,
+                AYE_TEST_PARENT: String(child.pid),
+                AYE_TEST_ENGINE: enginePath,
+                AYE_TEST_PID: String(taskEngines[0]),
+            },
             encoding: 'utf8',
             timeout: 15000,
         },

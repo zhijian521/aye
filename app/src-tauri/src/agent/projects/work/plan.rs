@@ -1,27 +1,26 @@
 // 工程任务的准备与计划：读取来源文件、生成提示词、校验方案并核对当前路由。
 use super::store::{get, insert, lock_task, open};
 use super::*;
+use crate::agent::provider::store::load_default_with_version;
 
-pub(super) fn service(
+fn service(
     db: &Connection,
     scope: &Scope,
     project_id: &str,
-) -> Result<(
-    super::super::Project,
-    crate::agent::provider::store::Provider,
-)> {
+) -> Result<(super::super::Project, Provider, u64)> {
     let saved = project(db, &scope.storage.owner, project_id)?;
-    let provider = load_for_project(db, &scope.storage.owner, None)
+    let (provider, version) = load_default_with_version(db, &scope.storage.owner)
         .map_err(|_| Failure::Storage)?
         .ok_or(Failure::ServiceUnavailable)?;
-    Ok((saved, provider))
+    Ok((saved, provider, version))
 }
 
-pub(super) fn fingerprint(
+fn fingerprint(
     db: &Connection,
     owner: &str,
     project: &super::super::Project,
-    provider: &crate::agent::provider::store::Provider,
+    provider: &Provider,
+    provider_version: u64,
 ) -> Result<String> {
     let project_revision = db
         .query_row(
@@ -31,11 +30,6 @@ pub(super) fn fingerprint(
         )
         .optional()?
         .unwrap_or_default();
-    let provider_version: u64 = db.query_row(
-        "SELECT version FROM providers WHERE owner=?1 AND id=?2",
-        params![owner, provider.id],
-        |row| row.get(0),
-    )?;
     let input = serde_json::to_vec(&serde_json::json!([
         project.service_id,
         project_revision,
@@ -259,6 +253,38 @@ pub(super) fn validate_scoped(
     Ok((plan.steps, edits))
 }
 
+pub(super) fn project_target(
+    scope: &Scope,
+    provider: &Provider,
+    model: String,
+) -> Result<ChatTarget> {
+    let settings = provider.draft.settings_for(&model);
+    Ok(ChatTarget {
+        extension: None,
+        memory: None,
+        images: false,
+        storage: scope.storage.clone(),
+        key: provider
+            .open_key(&scope.storage.owner)
+            .map_err(|_| Failure::ServiceUnavailable)?,
+        binding: Binding {
+            account: scope
+                .account
+                .clone()
+                .map(|account| (account, scope.generation)),
+            provider_id: provider.id.clone(),
+            revision: provider.revision,
+            context_window: settings.context_window,
+            profile: ChatProfile {
+                credential_id: provider.credential_id.clone(),
+                base_url: provider.draft.base_url.clone(),
+                model,
+                effort: settings.effort,
+            },
+        },
+    })
+}
+
 pub(super) fn prepare(
     scope: &Scope,
     client: &AccountHttp,
@@ -309,16 +335,17 @@ pub(super) fn prepare(
     check.validate(&paths)?;
     let mut db = open(scope)?;
     let db = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let (saved, provider) = service(&db, scope, &input.project_id)?;
-    if let Some(choice) = &input.choice {
-        choice.validate(&db, &scope.storage.owner, &provider)?;
+    let (saved, provider, version) = service(&db, scope, &input.project_id)?;
+    let mut choice = input.choice;
+    if let Some(choice) = &choice {
+        choice.validate(&provider, version)?;
     }
     let team = input
         .team
         .map(|selection| team::Snapshot::prepare(scope, selection, &provider.draft))
         .transpose()?;
     let mut workspace = files::Workspace::open(Path::new(&saved.path))?;
-    let binding = fingerprint(&db, &scope.storage.owner, &saved, &provider)?;
+    let binding = fingerprint(&db, &scope.storage.owner, &saved, &provider, version)?;
     let auto_read = team.is_some()
         || (input.permission == Permission::Full
             && input.access != Access::Selected
@@ -335,18 +362,25 @@ pub(super) fn prepare(
         }
         _ => None,
     };
-    let key = provider
-        .open_key(&scope.storage.owner)
-        .map_err(|_| Failure::ServiceUnavailable)?;
-    let id = Uuid::new_v4().to_string();
-    let (model, effort) = match (&team, &input.choice) {
-        (Some(team), _) => {
-            let (_, model, _) = team.lead()?;
-            (model.to_owned(), provider.draft.project_effort(model))
-        }
-        (_, Some(c)) => (c.model.clone(), c.effort.clone()),
-        _ => (provider.draft.model.clone(), provider.draft.effort.clone()),
+    let model = match (&team, &choice) {
+        (Some(team), _) => team.lead()?.1,
+        (_, Some(choice)) => &choice.model,
+        _ => &provider.draft.model,
     };
+    let mut target = project_target(scope, &provider, model.to_owned())?;
+    if team.is_some() {
+        let choice = choice.as_mut().ok_or(Failure::InvalidInput)?;
+        choice.model.clone_from(&target.binding.profile.model);
+        choice.effort.clone_from(&target.binding.profile.effort);
+    } else {
+        if let Some(choice) = &choice {
+            // An omitted personal effort must not inherit the model default.
+            target.binding.profile.effort.clone_from(&choice.effort);
+        }
+        target.extension = input.extension;
+        target.memory = input.memory;
+    }
+    let id = Uuid::new_v4().to_string();
     let mut work = Work {
         team_view: team.as_ref().map(team::Snapshot::view),
         team,
@@ -359,7 +393,7 @@ pub(super) fn prepare(
         native_version: None,
         id,
         permission: input.permission,
-        choice: input.choice,
+        choice,
         parent_id: input.parent_id,
         project_id: saved.id.clone(),
         directory: saved.path.clone(),
@@ -371,7 +405,7 @@ pub(super) fn prepare(
         evidence: vec![],
         paths,
         service: provider.draft.name.clone(),
-        model: model.clone(),
+        model: target.binding.profile.model.clone(),
         status,
         steps: vec![],
         edits: vec![],
@@ -419,28 +453,6 @@ pub(super) fn prepare(
         }
     }
     let lock = lock_task(scope, &work.id)?;
-    let target = ChatTarget {
-        extension: input.extension,
-        memory: input.memory,
-        images: false,
-        storage: scope.storage.clone(),
-        key,
-        binding: Binding {
-            account: scope
-                .account
-                .clone()
-                .map(|account| (account, scope.generation)),
-            provider_id: provider.id,
-            revision: provider.revision,
-            context_window: provider.draft.project_window(&model),
-            profile: ChatProfile {
-                credential_id: provider.credential_id,
-                base_url: provider.draft.base_url,
-                model,
-                effort,
-            },
-        },
-    };
     if let Some(grant) = &target.extension {
         grant
             .read(&db, &target, false)
@@ -452,23 +464,23 @@ pub(super) fn prepare(
             .map_err(|_| Failure::Stale)?;
     }
     insert(&db, &scope.storage.owner, &work)?;
-    if let Some(snapshot) = &work.team {
-        scope.while_current(client, || {
-            let _authorization = snapshot.hold(scope, true)?;
-            db.commit()?;
-            Ok::<_, Failure>(())
-        })??;
-    } else {
+    scope.while_current(client, || -> Result<()> {
+        let _authorization = work
+            .team
+            .as_ref()
+            .map(|snapshot| snapshot.hold(scope, true))
+            .transpose()?;
         db.commit()?;
-    }
+        Ok(())
+    })??;
     Ok((work, sources, target, lock))
 }
 
-fn check_route(db: &Connection, scope: &Scope, work: &Work) -> Result<()> {
+fn check_route(db: &Connection, scope: &Scope, work: &Work) -> Result<Provider> {
     if scope.generation != work.generation || work.runtime_id != runtime().to_string() {
         return Err(Failure::Stale);
     }
-    let (saved, provider) = service(db, scope, &work.project_id)?;
+    let (saved, provider, version) = service(db, scope, &work.project_id)?;
     if work
         .team
         .as_ref()
@@ -477,16 +489,19 @@ fn check_route(db: &Connection, scope: &Scope, work: &Work) -> Result<()> {
         return Err(Failure::TeamUnavailable);
     }
     if saved.path != work.directory
-        || fingerprint(db, &scope.storage.owner, &saved, &provider)? != work.binding
+        || !provider.draft.supports_project_model(&work.model)
+        || fingerprint(db, &scope.storage.owner, &saved, &provider, version)? != work.binding
     {
         return Err(Failure::Stale);
     }
-    Ok(())
+    Ok(provider)
 }
 
 pub(super) fn current_route(db: &Connection, scope: &Scope, work: &Work) -> Result<()> {
     let _authorization = hold_team(scope, work)?;
-    check_route(db, scope, work).map_err(|e| team::route_error(work, e))
+    check_route(db, scope, work)
+        .map(drop)
+        .map_err(|e| team::route_error(work, e))
 }
 
 pub(super) fn hold_team(scope: &Scope, work: &Work) -> Result<Option<Connection>> {
@@ -502,19 +517,19 @@ pub(super) fn current_workspace(
     work: &Work,
 ) -> Result<files::Workspace> {
     let _authorization = hold_team(scope, work)?;
-    workspace_after_team_check(db, scope, work)
+    workspace_after_team_check(db, scope, work).map(|(workspace, _)| workspace)
 }
 
 pub(super) fn workspace_after_team_check(
     db: &Connection,
     scope: &Scope,
     work: &Work,
-) -> Result<files::Workspace> {
-    check_route(db, scope, work).map_err(|e| team::route_error(work, e))?;
+) -> Result<(files::Workspace, Provider)> {
+    let provider = check_route(db, scope, work).map_err(|e| team::route_error(work, e))?;
     let workspace = files::Workspace::open(Path::new(&work.directory))
         .map_err(|e| team::route_error(work, e))?;
     if workspace.identity != work.root_identity {
         return Err(team::route_error(work, Failure::Boundary));
     }
-    Ok(workspace)
+    Ok((workspace, provider))
 }

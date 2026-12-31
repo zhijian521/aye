@@ -107,6 +107,12 @@ fn verified_account_uses_its_own_team_site_and_registered_project() {
     request["team"]["lease"] = guest_lease;
     assert_eq!(start(&f, request).err(), Some(Failure::Stale));
     let (work, _, target, _lock) = start(&f, input(&f, &lease, 1)).unwrap();
+    let (bound_account, generation) = target.binding.account.as_ref().unwrap();
+    assert_eq!(*generation, f.scope.generation);
+    assert_eq!(
+        bound_account.identity(),
+        f.scope.account.as_ref().unwrap().identity()
+    );
     assert_eq!(
         target.binding.profile.base_url,
         "https://account-model.test/v1"
@@ -194,6 +200,56 @@ fn background_activity_deduplicates_results_and_keeps_unread_in_its_own_space() 
         .query_row("SELECT count(*) FROM agent_team_results", [], |r| r.get(0))
         .unwrap();
     assert_eq!(saved, 0);
+}
+
+#[test]
+fn leader_and_member_bind_their_own_model_settings_and_no_personal_grants() {
+    let (f, lease, _) = setup();
+    let mut roster = library();
+    roster["teams"][0]["members"][0]["model"] = json!("code");
+    roster["teams"][0]["members"][1]["model"] = json!("");
+    write(&f, &lease, 1, roster);
+    let db = open(&f.scope).unwrap();
+    db.execute(
+        r#"UPDATE providers SET effort='low', context_window=4096,
+        model_settings='{"code":{"effort":"high","contextWindow":8192}}'"#,
+        [],
+    )
+    .unwrap();
+    let mut input = input(&f, &lease, 2);
+    input["choice"]["effort"] = json!("medium");
+    let (work, _, lead, _lock) = start(&f, input).unwrap();
+    assert_eq!(work.model, "code");
+    assert_eq!(lead.binding.profile.model, work.model);
+    assert_eq!(lead.binding.profile.effort.as_deref(), Some("high"));
+    assert_eq!(lead.binding.context_window, Some(8192));
+    let choice = work.choice.as_ref().unwrap();
+    assert_eq!(choice.model, work.model);
+    assert_eq!(choice.effort, lead.binding.profile.effort);
+    complete_plan(
+        &f.scope,
+        &f.client,
+        &work.id,
+        Ok(reply("Plan", json!([planned_step("one", &[])]))),
+    )
+    .unwrap();
+    let (dispatches, _) = super::super::execution::begin(&f.scope, &f.client, &work.id).unwrap();
+    assert_eq!(dispatches.len(), 1);
+    let member = &dispatches[0].target;
+    assert_eq!(member.binding.profile.model, "fixture");
+    assert_eq!(member.binding.profile.effort.as_deref(), Some("low"));
+    assert_eq!(member.binding.context_window, Some(4096));
+    assert_eq!(member.binding.provider_id, lead.binding.provider_id);
+    assert_eq!(
+        member.binding.profile.credential_id,
+        lead.binding.profile.credential_id
+    );
+    assert_eq!(member.binding.revision, lead.binding.revision);
+    for target in [&lead, member] {
+        assert!(target.storage == f.scope.storage);
+        assert!(target.binding.account.is_none());
+        assert!(target.memory.is_none() && target.extension.is_none() && !target.images);
+    }
 }
 
 #[test]

@@ -145,7 +145,7 @@ pub(super) fn begin(
     {
         return Ok((vec![], Duration::ZERO));
     }
-    let (mut work, dispatch) = transition(tx, scope, client, work, |db, work, workspace| {
+    let (mut work, dispatch) = transition(tx, scope, client, work, |provider, work, workspace| {
         let snapshot = work.team.as_ref().ok_or(Failure::Storage)?;
         let limit = snapshot.budget();
         let plan = work.handoff.as_mut().ok_or(Failure::Storage)?;
@@ -163,7 +163,7 @@ pub(super) fn begin(
             .zip(budgets)
             .map(|(key, budget)| {
                 let assignment = plan.assignment(snapshot, key)?;
-                let target = member_target(db, scope, &work.project_id, assignment.model)?;
+                let target = project_target(scope, provider, assignment.model)?;
                 Ok(Dispatch {
                     key: assignment.key,
                     target,
@@ -205,41 +205,6 @@ fn dispatch_budgets(plan: &handoff::Plan, limit: team::Budget) -> [team::Budget;
     budget.model_requests -= other.model_requests;
     budget.tool_calls -= other.tool_calls;
     [budget, other]
-}
-
-fn member_target(
-    db: &Connection,
-    scope: &Scope,
-    project_id: &str,
-    model: String,
-) -> Result<ChatTarget> {
-    let (_, provider) = service(db, scope, project_id)?;
-    let key = provider
-        .open_key(&scope.storage.owner)
-        .map_err(|_| Failure::ServiceUnavailable)?;
-    let effort = provider.draft.project_effort(&model);
-    Ok(ChatTarget {
-        extension: None,
-        memory: None,
-        images: false,
-        storage: scope.storage.clone(),
-        key,
-        binding: Binding {
-            account: scope
-                .account
-                .clone()
-                .map(|account| (account, scope.generation)),
-            provider_id: provider.id,
-            revision: provider.revision,
-            context_window: provider.draft.project_window(&model),
-            profile: ChatProfile {
-                credential_id: provider.credential_id,
-                base_url: provider.draft.base_url,
-                model,
-                effort,
-            },
-        },
-    })
 }
 
 pub(super) fn settle(
@@ -516,7 +481,7 @@ fn transition<T>(
     scope: &Scope,
     client: &AccountHttp,
     mut work: Work,
-    operation: impl FnOnce(&Connection, &mut Work, &mut files::Workspace) -> Result<T>,
+    operation: impl FnOnce(&Provider, &mut Work, &mut files::Workspace) -> Result<T>,
 ) -> Result<(Work, Option<T>)> {
     let mut pending = Some(tx);
     let owner = &scope.storage.owner;
@@ -527,8 +492,8 @@ fn transition<T>(
             .as_ref()
             .map_err(|error| *error)
             .and_then(|_| {
-                let mut workspace = workspace_after_team_check(&tx, scope, &work)?;
-                operation(&tx, &mut work, &mut workspace)
+                let (mut workspace, provider) = workspace_after_team_check(&tx, scope, &work)?;
+                operation(&provider, &mut work, &mut workspace)
             });
         let output = match result {
             Ok(value) => Some(value),

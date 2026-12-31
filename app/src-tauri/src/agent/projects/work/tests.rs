@@ -47,11 +47,11 @@ impl Fixture {
         }
     }
 
-    fn start(&self, check: Check) -> (Work, Vec<Source>, File) {
+    fn input(&self, check: Check) -> WorkInput {
         let db = open(&self.scope).unwrap();
         let project =
             super::super::remember(&db, "guest", self.directory.to_str().unwrap()).unwrap();
-        let input = WorkInput {
+        WorkInput {
             team: None,
             extension: None,
             memory: None,
@@ -65,8 +65,12 @@ impl Fixture {
             objective: "Correct the expected number".into(),
             paths: vec!["number.txt".into()],
             check,
-        };
-        let (work, sources, _, lock) = prepare(&self.scope, &self.client, input).unwrap();
+        }
+    }
+
+    fn start(&self, check: Check) -> (Work, Vec<Source>, File) {
+        let (work, sources, _, lock) =
+            prepare(&self.scope, &self.client, self.input(check)).unwrap();
         (work, sources, lock)
     }
 
@@ -390,6 +394,47 @@ fn verifier_enforces_import_memory_and_execution_limits() {
             CheckOutput::InvalidModule
         );
     }
+}
+
+#[test]
+fn a_replaced_session_cannot_reserve_a_personal_project() {
+    let f = Fixture::new();
+    let input = f.input(Check::None);
+    f.client.invalidate_test_session();
+    let result = prepare(&f.scope, &f.client, input);
+    let db = open(&f.scope).unwrap();
+    let tasks: u64 = db
+        .query_row("SELECT count(*) FROM agent_project_work", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(tasks, 0);
+    assert_eq!(result.err(), Some(Failure::Stale));
+}
+
+#[test]
+fn removing_a_selected_model_invalidates_pending_edits_even_without_a_version_change() {
+    let f = Fixture::new();
+    let mut input = f.input(Check::None);
+    let db = open(&f.scope).unwrap();
+    db.execute(r#"UPDATE providers SET models='["code"]', model_settings='{"code":{"effort":"high","contextWindow":8192}}'"#, []).unwrap();
+    input.choice = serde_json::from_value(json!({
+        "providerId":"service","version":1,"model":"code"
+    }))
+    .unwrap();
+    let (work, sources, target, lock) = prepare(&f.scope, &f.client, input).unwrap();
+    assert_eq!(target.binding.context_window, Some(8192));
+    assert_eq!(target.binding.profile.effort, None);
+    let work = f.with_plan(work, sources, lock, proposal());
+    db.execute("UPDATE providers SET models='[]', model_settings='{}'", [])
+        .unwrap();
+    let result = f.decide(&work, Decision::Allow).unwrap();
+    assert_eq!(result.failure, Some(Failure::Stale));
+    assert!(result.approval.is_none());
+    assert_eq!(
+        fs::read_to_string(f.directory.join("number.txt")).unwrap(),
+        "result=0\r\nuser edit stays\r\n"
+    );
 }
 
 #[test]

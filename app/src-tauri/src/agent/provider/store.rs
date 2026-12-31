@@ -129,20 +129,18 @@ fn read_provider(row: &rusqlite::Row<'_>) -> rusqlite::Result<Provider> {
 }
 
 pub fn load(db: &Connection, owner: &str) -> Result<Option<Provider>> {
-    load_for_project(db, owner, None)
+    Ok(load_default_with_version(db, owner)?.map(|(provider, _)| provider))
 }
 
-pub(in crate::agent) fn load_for_project(
+pub(in crate::agent) fn load_default_with_version(
     db: &Connection,
     owner: &str,
-    id: Option<&str>,
-) -> Result<Option<Provider>> {
+) -> Result<Option<(Provider, u64)>> {
     Ok(db.query_row(
-        "SELECT p.id,p.revision,p.name,p.base_url,p.model,c.id,c.alias,c.sealed,p.effort,p.models,p.context_window,p.model_settings
+        "SELECT p.id,p.revision,p.name,p.base_url,p.model,c.id,c.alias,c.sealed,p.effort,p.models,p.context_window,p.model_settings,p.version
          FROM providers p JOIN credentials c ON c.owner=p.owner AND c.provider_id=p.id AND c.id=p.credential_id
-         WHERE p.owner=?1 AND ((?2 IS NULL AND p.is_default=1) OR p.id=?2)
-         AND p.enabled=1 AND c.enabled=1",
-        params![owner, id], read_provider,
+         WHERE p.owner=?1 AND p.is_default=1 AND p.enabled=1 AND c.enabled=1",
+        [owner], |row| Ok((read_provider(row)?, row.get(12)?)),
     ).optional()?)
 }
 

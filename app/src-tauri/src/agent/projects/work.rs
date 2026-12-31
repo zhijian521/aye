@@ -1,7 +1,7 @@
 use super::{project, Error, Scope};
 use crate::{
     account::AccountHttp,
-    agent::provider::{store::load_for_project, Binding, ChatProfile, ChatTarget},
+    agent::provider::{store::Provider, Binding, ChatProfile, ChatTarget},
 };
 use futures_util::future::{select, Either};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -525,7 +525,7 @@ fn complete_plan(
         match scope.while_current(client, || -> Result<()> {
             let tx = tx.take().ok_or(Failure::Storage)?;
             let (_hold, mut workspace) = match hold_team(scope, &work).and_then(|hold| {
-                let workspace = workspace_after_team_check(&tx, scope, &work)?;
+                let (workspace, _) = workspace_after_team_check(&tx, scope, &work)?;
                 Ok((hold, workspace))
             }) {
                 Ok(hold) => hold,

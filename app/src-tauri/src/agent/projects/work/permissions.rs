@@ -1,6 +1,5 @@
 use super::{
-    decide_once, open, AccountHttp, Check, Connection, Decision, Failure, File, Result, Scope,
-    Status, Work,
+    decide_once, open, AccountHttp, Check, Decision, Failure, File, Result, Scope, Status, Work,
 };
 use crate::agent::provider::store::Provider;
 use serde::{Deserialize, Serialize};
@@ -25,16 +24,11 @@ pub(super) struct ProjectChoice {
 }
 
 impl ProjectChoice {
-    pub(super) fn validate(&self, db: &Connection, owner: &str, provider: &Provider) -> Result<()> {
-        let version: u64 = db.query_row(
-            "SELECT version FROM providers WHERE owner=?1 AND id=?2",
-            rusqlite::params![owner, provider.id],
-            |row| row.get(0),
-        )?;
+    pub(super) fn validate(&self, provider: &Provider, version: u64) -> Result<()> {
         if self.provider_id != provider.id || self.version != version {
             return Err(Failure::Stale);
         }
-        if (self.model != provider.draft.model && !provider.draft.models.contains(&self.model))
+        if !provider.draft.supports_project_model(&self.model)
             || !matches!(
                 self.effort.as_deref(),
                 None | Some("low" | "medium" | "high" | "xhigh")

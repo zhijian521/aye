@@ -442,6 +442,189 @@ fn note_reads_only_return_the_requested_part_in_the_active_space() {
 }
 
 #[test]
+fn note_edits_preserve_other_windows_and_recover_after_failure() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("notes.db");
+    let mut db = open(&path).unwrap();
+    let lease = local(&mut db);
+    let digest = |s: &str| format!("{:x}", Sha256::digest(s.as_bytes()));
+    let old = digest("old");
+    let hash = digest("new");
+    let first = uuid();
+    let second = uuid();
+    let draft = json!({"id":uuid(),"documentId":first,"baseHash":old,"title":"正文","updatedAt":5,"markdown":"new"});
+    let mut other = draft.clone();
+    other["id"] = json!(uuid());
+    let baseline = json!({"owner":"owner","catalog":{"revision":1,"entries":[]}});
+    let data = json!({"library":{"entries":[
+        {"id":first,"title":"正文","kind":"document","parentId":null,"deletedAt":null,"updatedAt":1,"hash":old},
+        {"id":second,"title":"副本","kind":"document","parentId":null,"deletedAt":null,"updatedAt":2,"hash":old}],
+        "generation":1,"baseline":baseline},"bodies":{(old.clone()):"old"},"drafts":[other]});
+    let read = json!({"op":"readObject","kind":"notes","lease":lease});
+    let state = json!({"op":"readObject","kind":"notes","lease":lease,"part":"draftState","documentId":first,"draftId":draft["id"]});
+    let create = json!({"op":"writeObject","kind":"notes","lease":lease,"version":0,"data":data});
+    let mut write = json!({"op":"writeObject","kind":"notes","lease":lease,"version":1,"edit":{"type":"draft","draft":draft}});
+    let mut commit = json!({"op":"writeObject","kind":"notes","lease":lease,"version":2,"edit":{"type":"commit","draft":draft,"hash":hash,"updatedAt":10}});
+    assert_eq!(execute(&mut db, &create, None).unwrap(), 1);
+    assert_eq!(
+        execute(&mut db, &state, None).unwrap(),
+        json!({"version":1,"data":{"encrypted":false,"draft":null}})
+    );
+    assert_eq!(execute(&mut db, &write, None).unwrap(), 2);
+    assert_eq!(execute(&mut db, &write, None), Err(Error::Conflict));
+    drop(db);
+    let mut db = open(&path).unwrap();
+    assert_eq!(
+        execute(&mut db, &state, None).unwrap(),
+        json!({"version":2,"data":{"encrypted":false,"draft":draft}})
+    );
+    let saved = execute(&mut db, &read, None).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER stop_save BEFORE UPDATE ON objects BEGIN SELECT RAISE(ABORT,'stop'); END;",
+    )
+    .unwrap();
+    assert!(execute(&mut db, &commit, None).is_err());
+    db.execute_batch("DROP TRIGGER stop_save").unwrap();
+    for (key, value) in [
+        ("data", data.clone()),
+        ("kind", json!("habits")),
+        ("part", json!("library")),
+        ("version", json!(0)),
+    ] {
+        let mut bad = commit.clone();
+        bad[key] = value;
+        assert_eq!(execute(&mut db, &bad, None), Err(Error::Invalid));
+    }
+    for (key, value) in [
+        ("hash", json!(old)),
+        ("updatedAt", json!(-1)),
+        ("type", json!("rename")),
+    ] {
+        let mut bad = commit.clone();
+        bad["edit"][key] = value;
+        assert!(execute(&mut db, &bad, None).is_err());
+    }
+    assert_eq!(execute(&mut db, &read, None).unwrap(), saved);
+    write["version"] = json!(2);
+    write["edit"]["draft"]["markdown"] = json!("newer");
+    write["edit"]["draft"]["updatedAt"] = json!(6);
+    assert_eq!(execute(&mut db, &write, None).unwrap(), 3);
+    assert_eq!(execute(&mut db, &commit, None), Err(Error::Conflict));
+    commit["version"] = json!(3);
+    assert_eq!(execute(&mut db, &commit, None).unwrap(), 4);
+    let updated = execute(&mut db, &read, None).unwrap();
+    let after = &updated["data"];
+    assert_eq!(after["library"]["entries"][0]["hash"], hash);
+    assert_eq!(after["library"]["entries"][0]["updatedAt"], 10);
+    assert_eq!(
+        after["library"]["entries"][1],
+        data["library"]["entries"][1]
+    );
+    assert_eq!(after["library"]["generation"], 2);
+    assert_eq!(after["library"]["baseline"], baseline);
+    assert_eq!(
+        after["bodies"],
+        json!({(hash.clone()):"new",(old.clone()):"old"})
+    );
+    assert_eq!(after["drafts"], json!([other, write["edit"]["draft"]]));
+    commit["version"] = json!(4);
+    commit["edit"]["draft"] = write["edit"]["draft"].clone();
+    commit["edit"]["hash"] = json!(digest("newer"));
+    assert!(execute(&mut db, &commit, None).is_err());
+    assert_eq!(execute(&mut db, &read, None).unwrap(), updated);
+    commit["edit"]["draft"]["baseHash"] = json!(hash);
+    write["version"] = json!(4);
+    write["edit"]["draft"] = commit["edit"]["draft"].clone();
+    assert_eq!(execute(&mut db, &write, None).unwrap(), 5);
+    commit["version"] = json!(5);
+    assert_eq!(execute(&mut db, &commit, None).unwrap(), 6);
+    let final_data = execute(&mut db, &read, None).unwrap();
+    assert_eq!(final_data["data"]["drafts"], json!([other]));
+    assert_eq!(
+        final_data["data"]["bodies"],
+        json!({(digest("newer")):"newer",(old):"old"})
+    );
+    let file = execute(
+        &mut db,
+        &json!({"op":"export","lease":lease,"modules":["notes"]}),
+        None,
+    )
+    .unwrap();
+    let mut expected = final_data["data"].clone();
+    expected["library"]
+        .as_object_mut()
+        .unwrap()
+        .remove("baseline");
+    assert_eq!(file["payload"]["objects"]["notes"], expected);
+    let copy = execute(
+        &mut db,
+        &json!({"op":"restoreBackup","lease":lease,"file":file,"label":"copy"}),
+        None,
+    )
+    .unwrap();
+    let selected = execute(
+        &mut db,
+        &json!({"op":"select","mode":"copy","lease":lease,"id":copy}),
+        None,
+    )
+    .unwrap();
+    let restored = execute(
+        &mut db,
+        &json!({"op":"readObject","lease":selected["lease"],"kind":"notes"}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(restored["data"], expected);
+    execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("alice"),
+    )
+    .unwrap();
+    assert_eq!(execute(&mut db, &write, None), Err(Error::Changed));
+    assert_eq!(execute(&mut db, &state, None), Err(Error::Changed));
+}
+
+#[test]
+fn note_edits_recheck_protection_and_deleted_parents() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let lease = local(&mut db);
+    let folder = uuid();
+    let document = uuid();
+    let sealed = "aye:encrypted-note:2:a:b:c:d";
+    let hash = format!("{:x}", Sha256::digest(sealed.as_bytes()));
+    let data = json!({"library":{"generation":0,"entries":[
+        {"id":folder,"title":"目录","kind":"folder","hash":null,"parentId":null,"updatedAt":2,"deletedAt":3},
+        {"id":document,"title":"文档","kind":"document","hash":hash,"parentId":folder,"updatedAt":1,"deletedAt":null}]},
+        "bodies":{(hash.clone()):sealed},"drafts":[]});
+    let draft = json!({"id":uuid(),"title":"文档","documentId":document,"baseHash":hash,"updatedAt":4,"markdown":"plain"});
+    let mut write = json!({"op":"writeObject","kind":"notes","version":1,"lease":lease,"edit":{"type":"draft","draft":draft}});
+    let state = json!({"op":"readObject","kind":"notes","lease":lease,"part":"draftState","documentId":document,"draftId":draft["id"]});
+    execute(
+        &mut db,
+        &json!({"op":"writeObject","kind":"notes","version":0,"lease":lease,"data":data}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(execute(&mut db, &write, None), Err(Error::Invalid));
+    assert_eq!(
+        execute(&mut db, &state, None).unwrap(),
+        json!({"version":1,"data":{"encrypted":true,"draft":null}})
+    );
+    write["edit"]["draft"]["markdown"] = json!(sealed);
+    assert_eq!(execute(&mut db, &write, None).unwrap(), 2);
+    write["version"] = json!(2);
+    write["edit"]["type"] = json!("commit");
+    write["edit"]["hash"] = json!(hash);
+    write["edit"]["updatedAt"] = json!(5);
+    assert_eq!(execute(&mut db, &write, None), Err(Error::Invalid));
+    assert_eq!(
+        execute(&mut db, &state, None).unwrap()["data"]["draft"],
+        write["edit"]["draft"]
+    );
+}
+
+#[test]
 fn workbench_preferences_keep_order_and_pending_state_in_their_own_space() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("test.db");

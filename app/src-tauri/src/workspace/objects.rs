@@ -387,18 +387,113 @@ fn encrypted_note(body: &str) -> bool {
         && parts.all(|field| !field.is_empty())
 }
 
+fn note_protected(data: &Value, document: &str) -> Result<bool> {
+    let entries = data["library"]["entries"]
+        .as_array()
+        .ok_or(Error::Invalid)?;
+    let Some(entry) = entries
+        .iter()
+        .find(|item| item["id"] == document && item["kind"] == "document")
+    else {
+        // A draft must still be recoverable after another window removed the document.
+        return Ok(false);
+    };
+    let hash = text(&entry["hash"])?;
+    Ok(encrypted_note(text(&data["bodies"][hash])?))
+}
+
+// Only the target draft or its document can change. The caller checks the object version
+// in the same transaction and validates the resulting library before publishing it.
+fn edit_note(data: &mut Value, edit: &Value) -> Result<()> {
+    let draft = &edit["draft"];
+    let id = text(&draft["id"])?;
+    let document = text(&draft["documentId"])?;
+    let base = text(&draft["baseHash"])?;
+    let markdown = text(&draft["markdown"])?;
+    if Uuid::parse_str(id).is_err()
+        || Uuid::parse_str(document).is_err()
+        || !valid_hash(base)
+        || draft.as_object().is_none_or(|fields| fields.len() != 6)
+        || (note_protected(data, document)? && !encrypted_note(markdown))
+    {
+        return Err(Error::Invalid);
+    }
+    number(&draft["updatedAt"])?;
+    text(&draft["title"])?;
+    let fields = edit.as_object().ok_or(Error::Invalid)?.len();
+    let drafts = data
+        .get_mut("drafts")
+        .and_then(Value::as_array_mut)
+        .ok_or(Error::Invalid)?;
+    if drafts
+        .iter()
+        .any(|d| d["id"] == id && d["documentId"] != document)
+    {
+        return Err(Error::Invalid);
+    }
+    match text(&edit["type"])? {
+        "draft" if fields == 2 => {
+            drafts.retain(|d| d["id"] != id);
+            drafts.push(draft.clone());
+            return Ok(());
+        }
+        // A newer snapshot can have the same text but a new base or timestamp.
+        "commit" if fields == 4 => drafts.retain(|d| d != draft),
+        _ => return Err(Error::Invalid),
+    }
+    let hash = text(&edit["hash"])?;
+    let updated = number(&edit["updatedAt"])?;
+    let library = &mut data["library"];
+    let generation = number(&library["generation"])?;
+    let entries = library["entries"].as_array_mut().ok_or(Error::Invalid)?;
+    let index = entries
+        .iter()
+        .position(|e| e["id"] == document && e["kind"] == "document")
+        .ok_or(Error::Invalid)?;
+    let mut node = &entries[index];
+    for _ in 0..=12 {
+        if !node["deletedAt"].is_null() {
+            return Err(Error::Invalid);
+        }
+        if node["parentId"].is_null() {
+            break;
+        }
+        node = entries
+            .iter()
+            .find(|e| e["id"] == node["parentId"])
+            .ok_or(Error::Invalid)?;
+    }
+    let old = text(&entries[index]["hash"])?.to_owned();
+    if old != base && old != hash {
+        return Err(Error::Conflict);
+    }
+    if old != hash {
+        entries[index]["hash"] = json!(hash);
+        entries[index]["updatedAt"] = json!(updated);
+    }
+    let shared = entries.iter().any(|entry| entry["hash"] == old);
+    library["generation"] = json!(generation + 1);
+    let bodies = data["bodies"].as_object_mut().ok_or(Error::Invalid)?;
+    if !shared {
+        bodies.remove(&old);
+    }
+    bodies.insert(hash.to_owned(), draft["markdown"].clone());
+    Ok(())
+}
+
 enum ObjectRead<'a> {
     Full,
     Library,
     Bodies(&'a [Value]),
     Protection(&'a [Value]),
     Drafts(Option<&'a str>),
+    DraftState(&'a str, &'a str),
     Document(&'a str, &'a str),
 }
 
 impl<'a> ObjectRead<'a> {
     fn parse(req: &'a Value) -> Result<Self> {
-        if !["part", "hashes", "documentId"]
+        if !["part", "hashes", "documentId", "draftId"]
             .iter()
             .any(|key| req.get(key).is_some())
         {
@@ -410,6 +505,16 @@ impl<'a> ObjectRead<'a> {
         let document = req.get("documentId").map(text).transpose()?;
         if document.is_some_and(|id| Uuid::parse_str(id).is_err()) {
             return Err(Error::Invalid);
+        }
+        if let Some(draft) = req.get("draftId") {
+            let id = text(draft)?;
+            if req["part"] != "draftState"
+                || req.get("hashes").is_some()
+                || Uuid::parse_str(id).is_err()
+            {
+                return Err(Error::Invalid);
+            }
+            return Ok(Self::DraftState(document.ok_or(Error::Invalid)?, id));
         }
         let keys = match req.get("hashes") {
             None => None,
@@ -454,6 +559,16 @@ impl<'a> ObjectRead<'a> {
                     drafts.retain(|d| d["documentId"] == id);
                 }
                 Ok(json!({"drafts":drafts}))
+            }
+            Self::DraftState(document, id) => {
+                let data = decode(raw)?;
+                let encrypted = note_protected(&data, document)?;
+                let draft = data["drafts"]
+                    .as_array()
+                    .ok_or(Error::Invalid)?
+                    .iter()
+                    .find(|d| d["id"] == id && d["documentId"] == document);
+                Ok(json!({"encrypted":encrypted,"draft":draft}))
             }
             Self::Protection(keys) => {
                 let data = decode(raw)?;
@@ -512,6 +627,9 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     // Assistant settings belong to the device, including across sign-in and sign-out.
     let space = if kind == "alarms" { "guest" } else { space };
     if req["op"] == "readObject" {
+        if req.get("edit").is_some() {
+            return Err(Error::Invalid);
+        }
         let read = ObjectRead::parse(req)?;
         let row: Option<(i64, String)> = db
             .query_row(
@@ -531,7 +649,25 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
         return Err(Error::Invalid);
     }
     let version = number(&req["version"])?;
-    let data = &req["data"];
+    let mut current;
+    let data = if let Some(edit) = req.get("edit") {
+        if kind != "notes" || version == 0 || req.get("data").is_some() {
+            return Err(Error::Invalid);
+        }
+        let raw: String = db
+            .query_row(
+                "SELECT data FROM objects WHERE space=? AND kind=? AND version=?",
+                params![space, kind, version],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or(Error::Conflict)?;
+        current = decode(&raw)?;
+        edit_note(&mut current, edit)?;
+        &current
+    } else {
+        &req["data"]
+    };
     validate(kind, data)?;
     if kind == "agentTeams" && version > 0 {
         agent_teams::record_revocations(db, space, version, data)?;

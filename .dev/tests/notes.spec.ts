@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { NotesCatalog, NotesEntry } from '../../app/src/contracts/notes'
-import { installNoteReads } from './fixtures/desktop-notes'
+import { applyNoteEdit, installNoteReads } from './fixtures/desktop-notes'
 
 const notes = (page: Page) => page.getByRole('region', { name: '笔记工作区', exact: true })
 const editor = (page: Page) => notes(page).locator('[contenteditable][aria-label="Markdown 正文"]')
@@ -1477,50 +1477,110 @@ test(
     },
 )
 
+async function newDesktopNote(page: Page) {
+    await page.addInitScript(installNoteReads)
+    await page.exposeFunction('applyNoteEdit', applyNoteEdit)
+    await page.addInitScript(() => {
+        const objects = new Map<string, { version: number; data: unknown }>()
+        const requests: string[] = []
+        Object.assign(window, {
+            isTauri: true,
+            testWorkspace: true,
+            noteRequests: requests,
+            __TAURI_INTERNALS__: {
+                metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+                transformCallback: () => 1,
+                invoke: async (
+                    command: string,
+                    args: {
+                        request: {
+                            op: string
+                            kind: string
+                            data: unknown
+                            version: number
+                            part?: string
+                            edit?: Parameters<typeof applyNoteEdit>[1]
+                        }
+                    },
+                ) => {
+                    if (command !== 'workspace_data') return command === 'plugin:event|listen' ? 1 : false
+                    const req = args.request
+                    if (req.op === 'select') return { id: 'guest', lease: 'guest', owner: null, settings: {} }
+                    if (req.kind === 'notes') requests.push(req.part ?? req.edit?.type ?? req.op)
+                    if (req.op === 'readObject')
+                        return Reflect.get(window, 'readTestObject')(req, objects.get(req.kind))
+                    if (req.op === 'writeObject') {
+                        const previous = objects.get(req.kind)
+                        if ((previous?.version ?? 0) !== req.version) throw 'conflict'
+                        if (previous && req.edit?.type === 'commit' && Reflect.get(window, 'conflictOnce')) {
+                            Reflect.set(window, 'conflictOnce', false)
+                            previous.version++
+                            throw 'conflict'
+                        }
+                        const data = req.edit
+                            ? await Reflect.get(window, 'applyNoteEdit')(previous?.data, req.edit)
+                            : structuredClone(req.data)
+                        objects.set(req.kind, { data, version: req.version + 1 })
+                        if (req.kind === 'notes') Object.assign(window, { storedNotes: data })
+                        return req.version + 1
+                    }
+                    if (req.op === 'board') return { revision: 1, projects: [] }
+                    if (req.op === 'archive') return 0
+                    return null
+                },
+            },
+        })
+    })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openNotes(page)
+    await notes(page)
+        .getByRole('region', { name: '文件夹内容' })
+        .getByRole('button', { name: '新增文档', exact: true })
+        .press('Enter')
+    await expect(editor(page)).toBeFocused()
+    await rename(page, '个人笔记')
+}
+
+test(
+    'desktop autosave protects one draft, skips an identical write and rereads the catalog on conflict',
+    { tag: ['@notes.sync', '@notes.editor', '@core.storage'] },
+    async ({ page }) => {
+        await newDesktopNote(page)
+        await expect(editor(page)).toBeEditable()
+        await page.evaluate(() => {
+            Reflect.get(window, 'noteRequests').length = 0
+            Reflect.set(window, 'conflictOnce', true)
+        })
+        const markdown = '一篇正文，不重传其他文档'
+        const hash = createHash('sha256').update(markdown).digest('hex')
+        await editor(page).fill(markdown)
+        await expect
+            .poll(() => page.evaluate(() => Reflect.get(window, 'storedNotes')))
+            .toMatchObject({
+                library: { entries: [{ hash }] },
+                drafts: [],
+                bodies: { [hash]: markdown },
+            })
+        const log: string[] = await page.evaluate(() => Reflect.get(window, 'noteRequests'))
+        const start = log.indexOf('draftState')
+        expect(start).toBeGreaterThanOrEqual(0)
+        expect(
+            log
+                .slice(start)
+                .filter((action) =>
+                    ['draftState', 'draft', 'commit', 'writeObject', 'readObject', 'library'].includes(action),
+                ),
+        ).toEqual(['draftState', 'draft', 'draftState', 'library', 'commit', 'library', 'commit'])
+    },
+)
+
 test(
     'desktop notes keep the workspace body encrypted when navigating and saving',
     {
         tag: ['@notes.sync', '@notes.editor'],
     },
     async ({ page }) => {
-        await page.addInitScript(installNoteReads)
-        await page.addInitScript(() => {
-            const objects = new Map<string, { version: number; data: unknown }>()
-            Object.assign(window, {
-                isTauri: true,
-                testWorkspace: true,
-                __TAURI_INTERNALS__: {
-                    metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-                    transformCallback: () => 1,
-                    invoke: async (
-                        command: string,
-                        args: { request: { op: string; kind: string; data: unknown; version: number } },
-                    ) => {
-                        if (command !== 'workspace_data') return command === 'plugin:event|listen' ? 1 : false
-                        const req = args.request
-                        if (req.op === 'select') return { id: 'guest', lease: 'guest', owner: null, settings: {} }
-                        if (req.op === 'readObject')
-                            return Reflect.get(window, 'readTestObject')(req, objects.get(req.kind))
-                        if (req.op === 'writeObject') {
-                            objects.set(req.kind, { data: structuredClone(req.data), version: req.version + 1 })
-                            if (req.kind === 'notes') Object.assign(window, { storedNotes: req.data })
-                            return req.version + 1
-                        }
-                        if (req.op === 'board') return { revision: 1, projects: [] }
-                        if (req.op === 'archive') return 0
-                        return null
-                    },
-                },
-            })
-        })
-        await page.emulateMedia({ reducedMotion: 'reduce' })
-        await openNotes(page)
-        await notes(page)
-            .getByRole('region', { name: '文件夹内容' })
-            .getByRole('button', { name: '新增文档', exact: true })
-            .press('Enter')
-        await expect(editor(page)).toBeFocused()
-        await rename(page, '个人笔记')
+        await newDesktopNote(page)
         await documentAction(page, '加密笔记')
         const dialog = page.getByRole('dialog', { name: '加密笔记' })
         await dialog.getByLabel('笔记密码').fill(notePassword)

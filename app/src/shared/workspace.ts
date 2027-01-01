@@ -89,12 +89,12 @@ export type Workspace = ReturnType<typeof createWorkspace>
 
 type ModuleKind = 'habits' | 'bookmarks' | 'notes' | 'alarms' | 'reminders' | 'shortcuts'
 type Stored<T> = { version: number; data: T }
-type ObjectRead = { part: string; hashes?: string[]; documentId?: string }
+type ObjectRead = { part: string; hashes?: string[]; documentId?: string; draftId?: string }
 
 export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial: () => T) {
     let pending = Promise.resolve()
-    async function transaction<R, Snapshot>(
-        use: (data: Snapshot, save: (next: T) => void, space: Space) => R,
+    async function transaction<R, Snapshot, Write>(
+        use: (data: Snapshot, save: (next: Write) => void, space: Space) => R,
         selected: Promise<Space>,
         project: (data: T) => Snapshot,
         read?: ObjectRead,
@@ -113,7 +113,7 @@ export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial
                     continue
                 }
             }
-            let replacement: T | undefined
+            let replacement: Write | undefined
             const value = use(
                 stored.data,
                 (next) => {
@@ -123,7 +123,8 @@ export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial
             )
             if (replacement === undefined) return value
             try {
-                await workspace.run('writeObject', { kind, version: stored.version, data: replacement }, space)
+                const change = read ? { edit: replacement } : { data: replacement }
+                await workspace.run('writeObject', { kind, version: stored.version, ...change }, space)
                 return value
             } catch (error) {
                 if ((error as { code?: string }).code !== 'conflict') throw error
@@ -144,9 +145,14 @@ export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial
     function access<R>(use: (data: T, save: (next: T) => void, space: Space) => R) {
         return enqueue((selected) => transaction(use, selected, (data) => data))
     }
-    // Partial snapshots share the write queue, but never expose a save callback to callers.
+    // A projection can only produce a native edit command, never replace the full object.
     access.readPart = <Snapshot>(query: ObjectRead, fromEmpty: (data: T) => Snapshot) =>
         enqueue((selected) => transaction((data) => data, selected, fromEmpty, query))
+    access.editPart = <Snapshot, R>(
+        query: ObjectRead,
+        fromEmpty: (data: T) => Snapshot,
+        prepare: (data: Snapshot, edit: (command: { type: string } & Record<string, unknown>) => void) => R,
+    ) => enqueue((selected) => transaction(prepare, selected, fromEmpty, query))
     return access
 }
 

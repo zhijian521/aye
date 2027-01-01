@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { effectScope, ref } from 'vue'
 import { minimumViewport } from './fixtures/desktop-viewport'
-import { installNoteReads } from './fixtures/desktop-notes'
+import { applyNoteEdit, installNoteReads } from './fixtures/desktop-notes'
 import { addBookmark, bookmarks, home, navigation, signIn } from './fixtures/home'
 
 import type { Bookmark, BookmarkChange } from '../../app/src/contracts/bookmarks'
@@ -87,6 +87,7 @@ test(
                     kind: string
                     version: number
                     data: unknown
+                    edit?: Parameters<typeof applyNoteEdit>[1]
                     body: {
                         username: string
                         changes: BookmarkChange[]
@@ -162,7 +163,9 @@ test(
                 const key = selected + '/' + req.kind
                 if (req.op === 'readObject') return objects.get(key) ?? null
                 if (req.op === 'writeObject') {
-                    objects.set(key, { version: req.version + 1, data: req.data })
+                    const previous = objects.get(key)
+                    const data = req.edit ? applyNoteEdit(previous?.data, req.edit) : req.data
+                    objects.set(key, { version: req.version + 1, data })
                     return req.version + 1
                 }
                 const active = selected === 'alice' && downloaded

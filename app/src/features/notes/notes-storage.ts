@@ -146,22 +146,33 @@ export async function readBackupSnapshot(): Promise<NotesBackup> {
 }
 
 // A second window may still have a plaintext editor open after protection changed.
-function checkDraft(draft: NotesDraft, body?: string) {
-    if (body && isEncrypted(body) && !isEncrypted(draft.markdown))
-        throw new DraftConflict(t('notes.draftDocumentChanged'))
+function checkDraft(draft: NotesDraft, encrypted: boolean) {
+    if (encrypted && !isEncrypted(draft.markdown)) throw new DraftConflict(t('notes.draftDocumentChanged'))
 }
 
 export async function writeDraft(draft: NotesDraft) {
     if (storage)
-        return storage((data, save) => {
-            const entry = data.library.entries.find((item) => item.id === draft.documentId)
-            checkDraft(draft, entry?.hash ? data.bodies[entry.hash] : undefined)
-            save({ ...data, drafts: [...data.drafts.filter((d) => d.id !== draft.id), draft] })
-        })
+        return storage.editPart(
+            { part: 'draftState', documentId: draft.documentId, draftId: draft.id },
+            (): { encrypted: boolean; draft: NotesDraft | null } => ({ encrypted: false, draft: null }),
+            ({ encrypted, draft: saved }, edit) => {
+                checkDraft(draft, encrypted)
+                if (
+                    saved?.id === draft.id &&
+                    saved.documentId === draft.documentId &&
+                    saved.updatedAt === draft.updatedAt &&
+                    saved.title === draft.title &&
+                    saved.baseHash === draft.baseHash &&
+                    saved.markdown === draft.markdown
+                )
+                    return
+                edit({ type: 'draft', draft })
+            },
+        )
     const tx = (await openNotes()).transaction(stores, 'readwrite')
     const library = await tx.objectStore('library').get(key)
     const entry = library?.entries.find((item) => item.id === draft.documentId)
-    checkDraft(draft, entry?.hash ? await tx.objectStore('bodies').get(entry.hash) : undefined)
+    if (entry?.hash) checkDraft(draft, isEncrypted((await tx.objectStore('bodies').get(entry.hash)) ?? ''))
     await tx.objectStore('drafts').put(draft)
     await tx.done
 }
@@ -170,7 +181,7 @@ export async function forkRecoveredDraft(source: NotesDraft, fork: NotesDraft) {
     if (storage)
         return storage((data, save) => {
             const entry = data.library.entries.find((item) => item.id === fork.documentId)
-            checkDraft(fork, entry?.hash ? data.bodies[entry.hash] : undefined)
+            if (entry?.hash) checkDraft(fork, isEncrypted(data.bodies[entry.hash] ?? ''))
             if (data.drafts.some((d) => d.id === fork.id)) throw new Error(t('notes.catalogChanged'))
             const drafts = data.drafts.filter(
                 (d) =>
@@ -184,7 +195,7 @@ export async function forkRecoveredDraft(source: NotesDraft, fork: NotesDraft) {
     const tx = (await openNotes()).transaction(stores, 'readwrite')
     const library = await tx.objectStore('library').get(key)
     const entry = library?.entries.find((item) => item.id === fork.documentId)
-    checkDraft(fork, entry?.hash ? await tx.objectStore('bodies').get(entry.hash) : undefined)
+    if (entry?.hash) checkDraft(fork, isEncrypted((await tx.objectStore('bodies').get(entry.hash)) ?? ''))
     const drafts = tx.objectStore('drafts')
     const current = await drafts.get(source.id)
     await drafts.add(fork)
@@ -226,6 +237,12 @@ export async function discardDraft(id: string) {
 type Stores = ['library', 'bodies', 'drafts']
 const stores: Stores = ['library', 'bodies', 'drafts']
 
+function nextLibrary(current: NotesLibrary, change: (current: NotesLibrary) => NotesLibrary) {
+    const changed = change(current)
+    validateTree(changed.entries)
+    return { ...changed, entries: sortedEntries(changed.entries), generation: current.generation + 1 }
+}
+
 async function updateLibrary(
     change: (current: NotesLibrary) => NotesLibrary,
     bodies: Record<string, string> = {},
@@ -243,12 +260,9 @@ async function updateLibrary(
             if (requireClean && data.drafts.some((draft) => draft.documentId === requireClean))
                 throw new DraftConflict(t('notes.pendingDrafts'))
             if (changingPassword) checkDrafts(data.drafts)
-            const changed = change(data.library)
-            validateTree(changed.entries)
-            const entries = sortedEntries(changed.entries)
-            const next = { ...changed, entries, generation: data.library.generation + 1 }
+            const next = nextLibrary(data.library, change)
             const content: Record<string, string> = {}
-            for (const hash of hashes(entries)) {
+            for (const hash of hashes(next.entries)) {
                 const markdown = bodies[hash] ?? data.bodies[hash]
                 if (markdown === undefined) throw new Error(t('notes.catalogBodyMissing'))
                 content[hash] = markdown
@@ -270,11 +284,8 @@ async function updateLibrary(
         const libraryStore = tx.objectStore('library')
         const bodyStore = tx.objectStore('bodies')
         const current = (await libraryStore.get(key)) ?? emptyLibrary
-        const changed = change(current)
-        validateTree(changed.entries)
-        const entries = sortedEntries(changed.entries)
-        const next = { ...changed, entries, generation: current.generation + 1 }
-        const wanted = new Set(hashes(entries))
+        const next = nextLibrary(current, change)
+        const wanted = new Set(hashes(next.entries))
         for (const hash of wanted) {
             if (Object.hasOwn(bodies, hash)) await bodyStore.put(bodies[hash], hash)
             else if ((await bodyStore.getKey(hash)) === undefined) throw new Error(t('notes.catalogBodyMissing'))
@@ -349,24 +360,30 @@ export function writeEntry(
 export class DraftConflict extends Error {}
 
 export function saveDraftContent(draft: NotesDraft, hash: string, changingPassword = false, canCommit?: () => boolean) {
-    return updateLibrary(
-        (current) => {
-            const byId = new Map(current.entries.map((entry) => [entry.id, entry]))
-            const entry = byId.get(draft.documentId)
-            if (entry?.kind !== 'document' || !isActive(entry, byId))
-                throw new DraftConflict(t('notes.draftDocumentGone'))
-            if (entry.hash !== draft.baseHash && entry.hash !== hash)
-                throw new DraftConflict(t('notes.draftDocumentChanged'))
-            return {
-                ...current,
-                entries: current.entries.map((item) =>
-                    item.id === entry.id && entry.hash !== hash ? { ...entry, hash, updatedAt: Date.now() } : item,
-                ),
-            }
-        },
-        { [hash]: draft.markdown },
-        draft,
-        canCommit,
-        changingPassword,
-    )
+    function change(current: NotesLibrary, updatedAt = Date.now()) {
+        const byId = new Map(current.entries.map((entry) => [entry.id, entry]))
+        const entry = byId.get(draft.documentId)
+        if (entry?.kind !== 'document' || !isActive(entry, byId)) throw new DraftConflict(t('notes.draftDocumentGone'))
+        if (entry.hash !== draft.baseHash && entry.hash !== hash)
+            throw new DraftConflict(t('notes.draftDocumentChanged'))
+        return {
+            ...current,
+            entries: current.entries.map((item) =>
+                item.id === entry.id && entry.hash !== hash ? { ...entry, hash, updatedAt } : item,
+            ),
+        }
+    }
+    if (storage && !changingPassword)
+        return storage.editPart(
+            { part: 'library' },
+            ({ library }) => ({ library }),
+            ({ library }, edit) => {
+                const updatedAt = Date.now()
+                const next = nextLibrary(library, (current) => change(current, updatedAt))
+                if (canCommit && !canCommit()) throw new Error(t('notes.catalogChanged'))
+                edit({ type: 'commit', draft, hash, updatedAt })
+                return next
+            },
+        )
+    return updateLibrary(change, { [hash]: draft.markdown }, draft, canCommit, changingPassword)
 }

@@ -714,6 +714,8 @@ test(
         ]
         const work: ProjectWork[] = []
         const decisions: string[] = []
+        let deferDetail = false
+        let releaseDetail: (() => void) | undefined
         await page.exposeFunction(
             'providerRequest',
             (
@@ -723,12 +725,21 @@ test(
                     workId: string
                     decision: WorkDecision
                     approval: string | null
+                    query?: { detail?: string }
                 },
             ) => {
                 if (command === 'open_agent_provider') return catalog('editor', { ...current, model: 'fixture' })
                 if (command === 'list_agent_project_files') return [{ path: 'number.txt', size: 12 }]
                 if (command === 'list_agent_projects') return { projects, services: [] }
-                if (command === 'list_agent_project_work') return work
+                if (command === 'list_agent_project_work') {
+                    if (args.query?.detail && deferDetail) {
+                        const snapshot = structuredClone(work)
+                        return new Promise<ProjectWork[]>((resolve) => {
+                            releaseDetail = () => resolve(snapshot)
+                        })
+                    }
+                    return work
+                }
                 if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
                 if (command === 'start_agent_project_work') {
                     const id = 'work-' + args.input.projectId
@@ -802,7 +813,31 @@ test(
         await expect(first).toHaveAttribute('aria-current', 'true')
         await expect(panel.getByRole('button', { name: '允许写入一次' })).toBeInViewport()
         await expect(panel.getByText('修复预期数值，再运行验证。')).toBeVisible()
+        const diff = panel.getByRole('button', { name: '查看差异' })
+        const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await diff.click()
+        await expect(page.locator('.review .added')).toHaveText('1')
+        work[0].approval = 'second-edit'
+        work[0].edits[0].after = '2'
+        await refresh()
+        await expect(page.locator('.review')).toHaveCount(0)
+        await expect(diff).toBeFocused()
+        deferDetail = true
+        await diff.click()
+        await expect.poll(() => !!releaseDetail).toBe(true)
+        work[0].approval = 'third-edit'
+        work[0].edits[0].after = '3'
+        work[0].steps = ['新提案已到达']
+        await refresh()
+        await expect(panel.getByText('新提案已到达')).toBeVisible()
+        releaseDetail!()
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        await expect(page.locator('.review')).toHaveCount(0)
+        deferDetail = false
+        await diff.click()
+        await expect(page.locator('.review .added')).toHaveText('3')
         await sessions.getByRole('button', { name: '新增工程任务 · 工程 B' }).press('Enter')
+        await expect(page.locator('.review')).toHaveCount(0)
         await expect(panel.getByLabel('任务说明')).toBeFocused()
         await launch('工程 B 的任务')
         await expect(second).toHaveAttribute('aria-current', 'true')
@@ -836,7 +871,7 @@ test(
         await expect(panel.getByText('项目测试未运行')).toBeVisible()
         await expect(panel.getByText(/退出码/)).toHaveCount(0)
         await expect(panel.getByText('sample-test-pass')).toBeVisible()
-        expect(decisions).toEqual(['work-one-edit-deny', 'work-two-edit-allow', 'work-two-check-allow'])
+        expect(decisions).toEqual(['third-edit-deny', 'work-two-edit-allow', 'work-two-check-allow'])
         await panel.getByRole('button', { name: '重新核对文件' }).press('Enter')
         const inspect = panel.getByRole('button', { name: '查看差异' })
         await inspect.click()
@@ -2069,7 +2104,11 @@ test(
                 return chat.stopped === chat.requests[0].requestId
             }),
         ).toBe(true)
-        await page.evaluate(() => Reflect.get(window, 'chat').reject('stopped'))
+        await page.evaluate(() => {
+            const chat = Reflect.get(window, 'chat')
+            chat.update(2, '停止后迟到的正文', true)
+            chat.reject('stopped')
+        })
         await expect(panel).toContainText('已停止生成')
         await expect(panel.locator('.answer')).toHaveText('部分内容')
         await expect(input).toBeFocused()
@@ -5093,6 +5132,140 @@ const listTasks = { query: null, projectId: null, from: null, to: null, status: 
 const weeklyAlarm = { title: '晨练', date: null, time: '07:30', repeat: 'weekly', weekdays: [1, 2, 3, 4, 5] }
 
 test(
+    'workbench failed stop cannot reauthorize a delayed claim or later automatic writes',
+    { tag: ['@agent.assistant', '@agent.permission', '@agent.chat'] },
+    async ({ page }) => {
+        const { panel, permission, ask, call, writes, card } = await openWorkbenchTools(page)
+        await selectWorkbenchMode(page, permission, 'auto')
+        await ask('停止时不再保存')
+        await page.evaluate(() => {
+            const request = Reflect.get(window, 'providerRequest')
+            const chat = Reflect.get(window, 'chat')
+            Reflect.set(window, 'providerRequest', (command: string, args: { callId: string }) => {
+                if (command === 'stop_agent_turn' && !chat.failed) {
+                    chat.failed = true
+                    throw 'unavailable'
+                }
+                const answer = request(command, args)
+                if (command === 'reply_agent_tool' && args.callId === 'waiting' && !chat.release)
+                    return new Promise<void>((resolve) => {
+                        chat.release = resolve
+                    })
+                return answer
+            })
+        })
+        await call('waiting', 'create_tasks', { tasks: [taskData('尚未写入')] }, false)
+        await expect.poll(() => page.evaluate(() => !!Reflect.get(window, 'chat').release)).toBe(true)
+        const stop = panel.getByRole('button', { name: '停止生成' })
+        await stop.click()
+        await expect(panel).toContainText('停止请求失败')
+        await expect(card.getByText('已取消')).toBeVisible()
+        await page.evaluate(() => Reflect.get(window, 'chat').release())
+        await call('after', 'create_tasks', { tasks: [taskData('迟到写入')] }, false)
+        await expect(panel.locator('.tool-review')).toHaveCount(1)
+        expect(await writes()).toBe(0)
+        expect(await page.evaluate(() => Reflect.get(window, 'chat').tools)).toHaveLength(1)
+        await stop.press('Enter')
+        await expect(panel).toContainText('正在停止')
+        await page.evaluate(() => Reflect.get(window, 'chat').reject('stopped'))
+        await expect(panel).toContainText('已停止生成')
+    },
+)
+
+test(
+    'workbench provider revocation cancels approval but keeps confirmed receipts in the same workspace',
+    { tag: ['@agent.assistant', '@agent.permission', '@agent.provider'] },
+    async ({ page }, info) => {
+        await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
+        const { panel, ask, call, result, writes, card } = await openWorkbenchTools(page)
+        await ask('保存第一条后撤销授权')
+        await call('first', 'create_tasks', { tasks: [taskData('已存待办')] })
+        await card.getByText('确认', { exact: true }).click()
+        expect((await result('first')).items[0].local).toBe('saved')
+        await call('pending', 'create_tasks', { tasks: [taskData('待审批事项')] })
+        await expect(card.getByText('确认', { exact: true })).toBeVisible()
+        await page.evaluate(() => {
+            const request = Reflect.get(window, 'providerRequest')
+            Reflect.set(window, 'providerRequest', (command: string, args: unknown) => {
+                if (command !== 'manage_agent_provider') return request(command, args)
+                const catalog = request('open_agent_provider')
+                const item = catalog.services[0]
+                item.keys[0].enabled = false
+                item.credentialId = ''
+                item.version++
+                return { ...catalog, provider: null }
+            })
+        })
+        const keys = await manageProviderKeys(await openServices(page))
+        await keys.getByRole('button', { name: '停用密钥' }).click()
+        await expect(keys.getByRole('button', { name: '启用密钥' })).toBeEnabled()
+        await keys.getByRole('button', { name: '关闭弹窗' }).click()
+        await expect.poll(() => page.evaluate(() => Reflect.get(window, 'chat').stopped)).toBeTruthy()
+        await call('late', 'create_tasks', { tasks: [taskData('撤权后')] }, false)
+        await page.evaluate(() => Reflect.get(window, 'chat').resolve('撤权后的回复'))
+        await agentSidebar(page)
+            .getByRole('button', { name: /^保存第一条后撤销授权/ })
+            .first()
+            .click()
+        await expect(panel).toContainText('本轮已停止')
+        await expect(panel).not.toContainText('撤权后')
+        await expect(panel.locator('.tool-actions')).toHaveCount(0)
+        await expect(panel.locator('.tool-result')).toHaveText([/已存待办.*已保存到本机/, /待审批事项.*已取消/])
+        expect(await writes()).toBe(1)
+        for (const size of [{ width: 1280, height: 900 }, minimumViewport]) {
+            await page.setViewportSize(size)
+            await expect(card.getByText('已取消')).toBeInViewport()
+            await page.screenshot({ path: info.outputPath('revoked-' + size.width + '.png') })
+        }
+        await page.evaluate(() =>
+            window.dispatchEvent(
+                new StorageEvent('storage', { key: 'aye.account.service-origin', newValue: 'https://next.example' }),
+            ),
+        )
+        await expect(panel.locator('.tool-review')).toHaveCount(0)
+        await expect(panel.getByLabel('消息', { exact: true })).toHaveValue('')
+        await expect(panel).not.toContainText('已存待办')
+    },
+)
+
+test(
+    'workbench stops between batch items and keeps the first local receipt without forwarding it',
+    { tag: ['@agent.assistant', '@agent.permission', '@todos'] },
+    async ({ page }, info) => {
+        const { panel, ask, call, writes, card } = await openWorkbenchTools(page)
+        await ask('分批写入')
+        await page.evaluate(() => {
+            const run = Reflect.get(window, 'testWorkspace')
+            const fixture = Reflect.get(window, 'fixture')
+            Reflect.set(window, 'testWorkspace', (request: { op: string }) => {
+                const result = run(request)
+                if (request.op !== 'save' || fixture.release) return result
+                return new Promise((resolve) => {
+                    fixture.release = () => resolve(result)
+                })
+            })
+        })
+        await call('batch', 'create_tasks', { tasks: [taskData('已提交'), taskData('应跳过')] })
+        await card.getByText('确认', { exact: true }).click()
+        await expect.poll(writes).toBe(1)
+        await panel.getByRole('button', { name: '停止生成' }).press('Enter')
+        await page.evaluate(() => {
+            Reflect.get(window, 'fixture').release()
+            Reflect.get(window, 'chat').reject('stopped')
+        })
+        await expect(card.locator('.tool-result')).toHaveText([/已提交.*已保存到本机/, /应跳过.*已取消/])
+        await expect(panel.getByLabel('消息', { exact: true })).toBeFocused()
+        expect(await writes()).toBe(1)
+        expect(await page.evaluate(() => Reflect.get(window, 'chat').tools)).toHaveLength(1)
+        for (const size of [{ width: 1280, height: 900 }, minimumViewport]) {
+            await page.setViewportSize(size)
+            await expect(card.getByText('已取消')).toBeInViewport()
+            await page.screenshot({ path: info.outputPath('stopped-' + size.width + '.png') })
+        }
+    },
+)
+
+test(
     'workbench lists all tasks, links reminders and combines calendar entries',
     { tag: ['@agent.assistant', '@agent.permission', '@todos', '@calendar', '@reminders'] },
     async ({ page }, info) => {
@@ -5414,6 +5587,7 @@ test(
         const { createAgentChat } = await import('../../app/src/features/agent/chat')
         const { reactive } = await import('vue')
         const approved: boolean[] = []
+        const replies: string[] = []
         const chat = createAgentChat(
             {
                 list: async () => [],
@@ -5422,7 +5596,9 @@ test(
                 send: async () => '',
                 stop: async () => {},
                 close: async () => {},
-                replyTool: async () => {},
+                replyTool: async (requestId) => {
+                    replies.push(requestId)
+                },
             },
             true,
             () => ({
@@ -5443,11 +5619,12 @@ test(
         const wb = chat.workbench!
         function start(id: string) {
             wb.modes.set(id, 'read')
-            return wb.start(id, id, () => true)!.handle({ id, name: 'read_note', args: {}, review: true })
+            const session = wb.start(id, id, () => true)!
+            return { session, done: session.handle({ id, name: 'read_note', args: {}, review: true }) }
         }
         const first = start('one')
         wb.cards.get('one')![0].decide!(true)
-        await first
+        await first.done
         const second = start('two')
         await chat.manage(
             {
@@ -5470,9 +5647,11 @@ test(
         expect([...wb.cards.keys()]).toEqual(['two'])
         expect([...wb.modes.keys()]).toEqual(['two'])
         chat.bind(catalog('changed', { ...current, id: 'other' }))
-        await second
-        expect(approved).toEqual([true, false])
         expect(wb.cards.size).toBe(0)
+        await second.done
+        await second.session.handle({ id: 'late', name: 'read_note', args: {}, review: true })
+        expect(approved).toEqual([true, false])
+        expect(replies).toEqual(['one'])
         expect(wb.modes.size).toBe(0)
     },
 )
@@ -6124,6 +6303,7 @@ for (const theme of ['default', 'carbon'])
             let reads = 0
             let holdSnapshot: ((snapshot: TeamActivity[]) => void) | undefined
             let holdNextSnapshot = false
+            let canRead = false
             const acknowledgements: string[] = []
             const stops: unknown[] = []
             await page.exposeFunction(
@@ -6158,6 +6338,7 @@ for (const theme of ['default', 'carbon'])
                             return true
                         }
                         if (args.action === 'read' && unread) {
+                            if (!canRead) return false
                             unread = false
                             return true
                         }
@@ -6239,10 +6420,16 @@ for (const theme of ['default', 'carbon'])
             }
             await expect(page.getByRole('heading', { name: work.objective, level: 1 })).toBeVisible()
             await expect(page.locator('.project-work').getByText('任务已结束', { exact: true }).first()).toBeVisible()
-            await expect.poll(() => acknowledgements).toEqual(['notify', 'read'])
+            await expect.poll(() => acknowledgements.includes('read')).toBe(true)
+            await expect(trigger).toHaveAccessibleName('团队任务（1 项）')
+            canRead = true
+            await wake(true)
+            await expect.poll(() => unread).toBe(false)
+            expect(acknowledgements.filter((action) => action === 'notify')).toHaveLength(1)
             await expect(trigger).toHaveAccessibleName('团队任务')
             await expect(message).toHaveCount(0)
 
+            const beforeSwitchActions = [...acknowledgements]
             holdNextSnapshot = true
             await wake(true)
             await expect.poll(() => !!holdSnapshot).toBe(true)
@@ -6271,7 +6458,7 @@ for (const theme of ['default', 'carbon'])
             await expect(dialog).toBeVisible()
             await expect(dialog.getByRole('listitem')).toHaveCount(0)
             await expect(message).toHaveCount(0)
-            expect(acknowledgements).toEqual(['notify', 'read'])
+            expect(acknowledgements).toEqual(beforeSwitchActions)
         },
     )
 

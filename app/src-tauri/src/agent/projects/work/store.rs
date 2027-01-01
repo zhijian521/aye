@@ -1,5 +1,4 @@
 // 工程任务的存储：建表、编解码、读写、目录占用与任务锁、状态收尾和中断恢复。
-use super::plan::current_route;
 use super::*;
 
 pub(super) fn open(scope: &Scope) -> Result<Connection> {
@@ -259,11 +258,9 @@ pub(super) fn recover(scope: &Scope, db: &Connection, work: &mut Work) -> Result
 }
 
 fn verify_waiting(scope: &Scope, db: &Connection, work: &Work) -> Result<()> {
+    let mut workspace = current_workspace(db, scope, work)?;
     if let Some(plan) = &work.handoff {
-        let mut workspace = current_workspace(db, scope, work)?;
         plan.verify_versions(&mut workspace)?;
-        Ok(())
-    } else {
-        current_route(db, scope, work)
     }
+    Ok(())
 }

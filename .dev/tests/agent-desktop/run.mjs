@@ -791,6 +791,14 @@ try {
         await pet.getByRole('button', { name: 'Aye', exact: true }).press('Enter')
         await expect.poll(mainWindowState).toBe('visible')
     }
+    async function expectBackgroundResult(workId) {
+        // Simulate a WebView whose blur event has not reached the activity watcher yet.
+        for (const action of ['notify', 'read'])
+            assert.equal(await invoke('acknowledge_agent_team_result', { account: null, workId, action }), false)
+        const result = savedTeamResult(workId)
+        assert.equal(result.unread, 1)
+        assert.equal(result.notified, 0)
+    }
     await restoreMainWindow()
     for (const cancel of [false, true]) {
         const parallelTeam = await openTeamTask(cancel ? 'DESKTOP-TEAM-PARALLEL-CANCEL' : 'DESKTOP-TEAM-PARALLEL')
@@ -810,12 +818,12 @@ try {
             await expect.poll(mainWindowState).toBe('minimized')
             for (const { response, wire } of parallelWaiting.values()) response.end(wire)
             await expect.poll(() => savedProject(scenario)?.view.status, { timeout: 45000 }).toBe('completed')
-            const result = savedTeamResult(savedProject(scenario).view.id)
-            assert.equal(result.unread, 1)
-            assert.equal(result.notified, 0)
+            const workId = savedProject(scenario).view.id
+            await expectBackgroundResult(workId)
             await restoreMainWindow()
             await expect(parallelTeam.getByRole('status')).toHaveText('任务已结束', { timeout: 30000 })
             await expect(parallelTeam.getByRole('region', { name: '团队汇报' })).toContainText('退出码 0')
+            await expect.poll(() => savedTeamResult(workId)?.unread).toBe(0)
         }
         await expect.poll(() => parallelWaiting.size).toBe(0)
         const { teamPlan } = savedProject(scenario).view
@@ -875,14 +883,21 @@ try {
     const heldResult = parallelWaiting.get('background-result')
     heldResult.response.end(heldResult.wire)
     await expect.poll(() => savedProject(scenario)?.view.status, { timeout: 45000 }).toBe('completed')
-    const result = savedTeamResult(pending.id)
-    assert.equal(result.unread, 1)
-    assert.equal(result.notified, 0)
+    await expectBackgroundResult(pending.id)
     await restoreMainWindow()
-    const backgroundNotice = page.locator('#workspace-alarm-stack .message-item').filter({
-        hasText: /^DESKTOP-TEAM-WORKTREES/,
-    })
+    const notices = page.locator('#workspace-alarm-stack .message-item:not([inert])')
+    const backgroundNotice = notices.filter({ hasText: /^DESKTOP-TEAM-WORKTREES/ })
+    const earlier = notices.filter({ hasText: /^DESKTOP-TEAM-(?!WORKTREES)/ })
+    // Earlier notifications can still occupy all three slots when the main window returns.
+    await expect(backgroundNotice.or(earlier.nth(2)).first()).toBeVisible()
+    if ((await earlier.count()) === 3) {
+        assert.equal(savedTeamResult(pending.id).notified, 0)
+        await earlier.first().locator('.message-close').click()
+    }
     await expect(backgroundNotice).toHaveCount(1)
+    await expect(page.locator('#workspace-alarm-stack .message-item[inert]')).toHaveCount(0)
+    await expect(backgroundNotice).toHaveCSS('opacity', '1')
+    await expect(backgroundNotice).toBeInViewport()
     assert.equal(savedTeamResult(pending.id).notified, 1)
     assert.equal(
         await invoke('acknowledge_agent_team_result', { account: null, workId: pending.id, action: 'notify' }),

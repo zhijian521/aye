@@ -139,9 +139,24 @@ pub async fn acknowledge_agent_team_result(
 ) -> Result<bool> {
     let scope = Scope::new(&app, account, &client)?;
     tauri::async_runtime::spawn_blocking(move || {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetForegroundWindow, IsIconic, IsWindowVisible,
+        };
+
+        let main = app.get_webview_window("main").ok_or(Failure::Stale)?;
+        let hwnd = main.hwnd().map_err(|_| Failure::Stale)?;
         let mut db = open(&scope)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         scope.while_current(&app.state::<AccountHttp>(), || {
+            // The WebView can still report focus after minimize. Check the live window after
+            // waiting for SQLite, without asking the UI thread while holding either lock.
+            if unsafe {
+                IsIconic(hwnd).as_bool()
+                    || !IsWindowVisible(hwnd).as_bool()
+                    || GetForegroundWindow() != hwnd
+            } {
+                return Ok(false);
+            }
             let changed = acknowledge(&tx, &scope.storage.owner, &work_id, action)?;
             tx.commit()?;
             Ok(changed)

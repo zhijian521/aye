@@ -438,6 +438,90 @@ fn removing_a_selected_model_invalidates_pending_edits_even_without_a_version_ch
 }
 
 #[test]
+fn replaced_directory_expires_waiting_approval_even_when_the_path_and_bytes_match() {
+    let f = Fixture::new();
+    let (work, sources, lock) = f.start(Check::None);
+    let work = f.with_plan(work, sources, lock, proposal());
+    let original = f.directory.with_file_name("original");
+    fs::rename(&f.directory, &original).unwrap();
+    fs::create_dir(&f.directory).unwrap();
+    let path = "number.txt";
+    fs::copy(original.join(path), f.directory.join(path)).unwrap();
+
+    let page = history::list(
+        &f.scope,
+        history::Query {
+            selected: Some(work.id.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let receipt = page.thread.last().unwrap();
+    assert_eq!(receipt.status, Status::Failed);
+    assert_eq!(receipt.failure, Some(Failure::Boundary));
+    assert!(receipt.approval.is_none());
+    fs::rename(&f.directory, f.directory.with_file_name("replacement")).unwrap();
+    fs::rename(original, &f.directory).unwrap();
+    assert_eq!(
+        f.decide(&work, Decision::Allow).unwrap_err(),
+        Failure::Stale
+    );
+    assert_eq!(
+        fs::read_to_string(f.directory.join(path)).unwrap(),
+        "result=0\r\nuser edit stays\r\n"
+    );
+}
+
+#[test]
+fn cancelled_or_revoked_solo_work_discards_late_proposals() {
+    for cancel in [true, false] {
+        let f = Fixture::new();
+        let (work, sources, _lock) = f.start(Check::None);
+        let reply = validate_plan(&proposal().to_string(), &sources).unwrap();
+        if cancel {
+            f.decide(&work, Decision::Cancel).unwrap();
+        } else {
+            f.client.invalidate_test_session();
+        }
+        complete_plan(&f.scope, &f.client, &work.id, Ok(reply.into())).unwrap();
+        let saved = get(&open(&f.scope).unwrap(), "guest", &work.id).unwrap();
+        assert_eq!(
+            saved.status,
+            if cancel {
+                Status::Cancelled
+            } else {
+                Status::Failed
+            }
+        );
+        assert!(saved.approval.is_none() && saved.steps.is_empty() && saved.edits.is_empty());
+    }
+}
+
+#[test]
+fn cancelling_check_keeps_the_confirmed_edit_and_rejects_both_approvals() {
+    let f = Fixture::new();
+    let (work, sources, lock) = f.start(Check::Written);
+    let edit = f.with_plan(work, sources, lock, proposal());
+    let check = f.decide(&edit, Decision::Allow).unwrap();
+    assert_eq!(check.status, Status::AwaitingCheck);
+    f.decide(&check, Decision::Cancel).unwrap();
+    for stale in [&edit, &check] {
+        assert_eq!(
+            f.decide(stale, Decision::Allow).unwrap_err(),
+            Failure::Stale
+        );
+    }
+    let saved = get(&open(&f.scope).unwrap(), "guest", &edit.id).unwrap();
+    assert_eq!(saved.status, Status::Cancelled);
+    assert!(saved.approval.is_none() && saved.check_result.is_none());
+    assert_eq!(saved.edits[0].state, FileState::Applied);
+    assert_eq!(
+        fs::read_to_string(f.directory.join("number.txt")).unwrap(),
+        "result=1\r\nuser edit stays\r\n"
+    );
+}
+
+#[test]
 fn expires_reviews_and_revokes_a_service_change_even_when_switched_back() {
     let f = Fixture::new();
     let (work, sources, lock) = f.start(Check::None);

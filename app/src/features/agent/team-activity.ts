@@ -107,8 +107,8 @@ export function createTeamActivity(
                         if (!current()) return
                         if (!task.unread) continue
                         if (reading.value === task.id) {
-                            await api.acknowledgeTeamResult(identity, task.id, 'read')
-                            if (current()) tasks.value = tasks.value.filter((item) => item.id !== task.id)
+                            const read = await api.acknowledgeTeamResult(identity, task.id, 'read')
+                            if (read && current()) tasks.value = tasks.value.filter((item) => item.id !== task.id)
                         } else if (
                             foreground.value &&
                             selected.value !== task.id &&

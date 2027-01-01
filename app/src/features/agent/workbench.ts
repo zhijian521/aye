@@ -6,29 +6,39 @@ export function createWorkbench(getTools: () => WorkbenchTools | undefined, repl
     const modes = reactive(new Map<string, ToolMode>())
     const cards = reactive(new Map<string, Review[]>())
     const cardOwners = new Map<string, string>()
+    let generation = 0
     const available = () => getTools()?.available() ?? false
     function cancel(id: string) {
         for (const card of cards.get(id) ?? []) {
             card.decide?.(false)
             card.retry?.(false)
+            for (const item of card.items) if (item.status === 'preview') item.status = 'cancelled'
         }
     }
-    function reset() {
-        for (const id of cards.keys()) cancel(id)
+    function discard(id: string) {
+        cards.delete(id)
+        cardOwners.delete(id)
+    }
+    function reset({ keepReceipts = false } = {}) {
+        ++generation
         modes.clear()
-        cards.clear()
-        cardOwners.clear()
+        for (const [id, reviews] of cards) {
+            cancel(id)
+            if (!keepReceipts || !reviews.some((card) => card.items.some((item) => item.status !== 'cancelled')))
+                discard(id)
+        }
     }
     function forget(chatId: string) {
         modes.delete(chatId)
         for (const [id, owner] of cardOwners) {
             if (owner !== chatId) continue
             cancel(id)
-            cards.delete(id)
-            cardOwners.delete(id)
+            discard(id)
         }
     }
-    function start(chatId: string, requestId: string, valid: () => boolean) {
+    function start(chatId: string, requestId: string, active: () => boolean) {
+        const scope = generation
+        const valid = () => scope === generation && active()
         const mode = modes.get(chatId) ?? 'ask'
         const session = getTools()?.start(mode, valid)
         if (!session) return
@@ -47,8 +57,7 @@ export function createWorkbench(getTools: () => WorkbenchTools | undefined, repl
                 if (cards.size > 80) {
                     for (const [key, reviews] of cards)
                         if (key !== requestId && !reviews.some((r) => r.decide || r.retry)) {
-                            cards.delete(key)
-                            cardOwners.delete(key)
+                            discard(key)
                             break
                         }
                 }
@@ -116,10 +125,7 @@ export function createWorkbench(getTools: () => WorkbenchTools | undefined, repl
                 })
                 if (valid()) await respond(result)
             } catch {
-                for (const card of cards.get(requestId) ?? [])
-                    for (const item of card.items) {
-                        if (item.status === 'preview') item.status = 'cancelled'
-                    }
+                cancel(requestId)
                 if (valid()) await respond({ error: 'invalidOrUnavailable' }).catch(() => {})
             }
         }

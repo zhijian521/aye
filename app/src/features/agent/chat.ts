@@ -367,25 +367,33 @@ export function createAgentChat(bridge: AgentChat, assistant = false, getTools?:
         editorId.value = ''
     }
 
-    function revokeTools() {
-        if (!workbench) return
-
-        workbench.reset()
-        for (const task of running.values()) {
-            task.revoked = true
+    function revoke(task: Running) {
+        if (task.revoked) return
+        task.revoked = true
+        task.turns.at(-1)!.answer = ''
+        if (workbench) {
+            workbench.cancel(task.requestId)
             void bridge.stop(task.requestId).catch(() => {})
         }
     }
+    function revokeTools() {
+        if (!workbench) return
+        for (const task of running.values()) revoke(task)
+        workbench.reset()
+    }
+
     function bind(catalog: ProviderCatalog) {
         const changed =
             defaultService?.id !== catalog.provider?.id || defaultService?.revision !== catalog.provider?.revision
-        if (changed) revokeTools()
+        // Provider changes invalidate grants, but local receipts still belong to this workspace.
+        if (changed) workbench?.reset({ keepReceipts: true })
         defaultService = catalog.provider
         state.enabledProvider = defaultService?.id ?? ''
         state.services = catalog.services
         for (const task of running.values()) {
             const choice = task.choice
             if (
+                (changed && workbench) ||
                 !state.services.some(
                     (item) =>
                         item.enabled &&
@@ -393,10 +401,8 @@ export function createAgentChat(bridge: AgentChat, assistant = false, getTools?:
                         item.baseUrl === choice.baseUrl &&
                         item.keys.some((key) => key.id === choice.credentialId && key.enabled),
                 )
-            ) {
-                task.revoked = true
-                task.turns.at(-1)!.answer = ''
-            }
+            )
+                revoke(task)
         }
         const next = activeChoice(state.choice)
         if (state.choice && draftKey('', next) !== draftKey('', state.choice)) {
@@ -498,7 +504,8 @@ export function createAgentChat(bridge: AgentChat, assistant = false, getTools?:
         const tools = workbench?.start(
             chatId,
             requestId,
-            () => running.get(chatId) === task && !task.revoked && !task.stopping,
+            // A failed stop can be retried, but must never reopen this turn's tool grant.
+            () => running.get(chatId) === task && !task.revoked && !task.stopping && !task.stopFailed,
         )
         if (!continuing) {
             const entry: ChatSummary = {
@@ -548,7 +555,8 @@ export function createAgentChat(bridge: AgentChat, assistant = false, getTools?:
                         void tools?.handle(update.tool)
                         return
                     }
-                    if (running.get(chatId) !== task || task.revoked || update.sequence <= sequence) return
+                    if (running.get(chatId) !== task || task.revoked || task.stopping || update.sequence <= sequence)
+                        return
                     sequence = update.sequence
                     parts[update.index] = update.replace ? update.text : (parts[update.index] ?? '') + update.text
                     turn.answer = parts.join('\n\n')
@@ -596,14 +604,14 @@ export function createAgentChat(bridge: AgentChat, assistant = false, getTools?:
     async function stop() {
         const task = running.get(state.current)
         if (!task || task.stopping) return
-        workbench?.cancel(task.requestId)
         task.stopping = true
         task.stopFailed = false
+        workbench?.cancel(task.requestId)
         try {
             await bridge.stop(task.requestId)
         } catch {
-            task.stopping = false
             task.stopFailed = true
+            task.stopping = false
         }
     }
 

@@ -105,14 +105,26 @@ let revision = 0
 function closeReview(restore = true) {
     ++revision
     review.value = undefined
-    if (restore) void nextTick(() => anchor?.focus({ preventScroll: true }))
+    const target = anchor
+    anchor = null
+    if (restore) void nextTick(() => target?.focus({ preventScroll: true }))
+}
+function matchesReview(item: ProjectWork) {
+    const latest = thread.value.find((entry) => entry.id === item.id)
+    return (
+        latest &&
+        latest.projectId === item.projectId &&
+        latest.directory === item.directory &&
+        latest.approval === item.approval &&
+        (item.permission === 'native' || latest.status === item.status)
+    )
 }
 async function inspect(event: MouseEvent, id = selectedId.value, initial: typeof tab.value = 'changes') {
     if (!id) return
     anchor = event.currentTarget as HTMLElement
     const version = ++revision
     const item = await props.work.detail(id)
-    if (!item || version !== revision) return
+    if (!item || version !== revision || !matchesReview(item)) return
     tab.value = initial
     review.value = item
 }
@@ -153,10 +165,9 @@ watch([selectedId, () => props.visible, () => props.session], () => closeReview(
 watch(
     () => thread.value.find((item) => item.id === review.value?.id),
     (item) => {
-        if (!item || !review.value) return
-        if (item.permission === 'native') review.value = item
-        else if (item.status !== review.value.status) closeReview()
-        else if (item.status === 'planning') review.value = item
+        if (!review.value) return
+        if (!item || !matchesReview(review.value)) closeReview()
+        else if (item.permission === 'native' || item.status === 'planning') review.value = item
     },
 )
 

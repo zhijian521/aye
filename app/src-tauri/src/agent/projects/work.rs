@@ -519,85 +519,72 @@ fn complete_plan(
     if work.status != Status::Planning || work.handoff.is_some() {
         return Ok(());
     }
-    if work.team.is_some() {
-        // Hold both the verified session and the workspace read lease through a successful receipt.
-        let mut tx = Some(tx);
-        match scope.while_current(client, || -> Result<()> {
-            let tx = tx.take().ok_or(Failure::Storage)?;
-            let (_hold, mut workspace) = match hold_team(scope, &work).and_then(|hold| {
-                let (workspace, _) = workspace_after_team_check(&tx, scope, &work)?;
-                Ok((hold, workspace))
-            }) {
-                Ok(hold) => hold,
-                Err(error) => {
-                    team::failure(&mut work, error);
-                    save(&tx, owner, &work)?;
-                    tx.commit()?;
-                    return Ok(());
-                }
-            };
-            let plan = reply.and_then(|reply| {
-                if !reply.edits.is_empty() {
-                    return Err(Failure::Boundary);
-                }
-                handoff::validate(
-                    work.team.as_ref().ok_or(Failure::Storage)?,
-                    reply.steps.last().ok_or(Failure::InvalidPlan)?,
-                    reply.usage.ok_or(Failure::InvalidPlan)?,
-                    &mut workspace,
-                )
-            });
-            match plan {
-                Ok((summary, plan)) => {
-                    work.steps = vec![summary];
-                    let status = if plan.is_empty() {
-                        Status::Completed
-                    } else {
-                        Status::Planning
-                    };
-                    work.handoff = Some(plan);
-                    finish(&mut work, status, None);
-                }
-                Err(error) => team::failure(&mut work, error),
-            }
+    // A proposal and its approval must belong to the same live account, route and directory
+    // through the receipt commit. Revocation can still record a failure without the reply.
+    let mut pending = Some(tx);
+    match scope.while_current(client, || -> Result<()> {
+        let tx = pending.take().ok_or(Failure::Storage)?;
+        let mut authorization = hold_team(scope, &work).and_then(|hold| {
+            let (workspace, _) = workspace_after_team_check(&tx, scope, &work)?;
+            Ok((hold, workspace))
+        });
+        let result = match &mut authorization {
+            Ok((_, workspace)) => reply.and_then(|reply| accept_plan(&mut work, workspace, reply)),
+            Err(error) => Err(*error),
+        };
+        if let Err(error) = result {
+            team::failure(&mut work, error);
+        }
+        save(&tx, owner, &work)?;
+        tx.commit()?;
+        Ok(())
+    }) {
+        Ok(result) => result,
+        Err(_) => {
+            let tx = pending.take().ok_or(Failure::Storage)?;
+            let error = team::route_error(&work, Failure::Stale);
+            team::failure(&mut work, error);
             save(&tx, owner, &work)?;
             tx.commit()?;
             Ok(())
-        }) {
-            Ok(result) => return result,
-            Err(_) => {
-                let tx = tx.take().ok_or(Failure::Storage)?;
-                team::failure(&mut work, Failure::TeamUnavailable);
-                save(&tx, owner, &work)?;
-                tx.commit()?;
-                return Ok(());
-            }
         }
     }
-    match reply.and_then(|reply| {
-        scope.check(client)?;
-        current_workspace(&tx, scope, &work)?;
-        Ok(reply)
-    }) {
-        Ok(reply) => {
-            work.steps = reply.steps;
-            work.edits = reply.edits;
-            if !work.edits.is_empty() {
-                await_approval(&mut work, Status::AwaitingEdit);
-            } else if !matches!(work.check, Check::None | Check::Written) {
-                await_approval(&mut work, Status::AwaitingCheck);
-            } else {
-                finish(&mut work, Status::Completed, None);
-            }
+}
+
+fn accept_plan(
+    work: &mut Work,
+    workspace: &mut files::Workspace,
+    reply: runner::Reply,
+) -> Result<()> {
+    if let Some(team) = &work.team {
+        if !reply.edits.is_empty() {
+            return Err(Failure::Boundary);
         }
-        Err(error @ (Failure::EngineExited | Failure::Interrupted)) => {
-            finish(&mut work, Status::Interrupted, Some(error));
+        let (summary, plan) = handoff::validate(
+            team,
+            reply.steps.last().ok_or(Failure::InvalidPlan)?,
+            reply.usage.ok_or(Failure::InvalidPlan)?,
+            workspace,
+        )?;
+        work.steps = vec![summary];
+        let status = if plan.is_empty() {
+            Status::Completed
+        } else {
+            Status::Planning
+        };
+        work.handoff = Some(plan);
+        finish(work, status, None);
+    } else {
+        work.steps = reply.steps;
+        work.edits = reply.edits;
+        if !work.edits.is_empty() {
+            await_approval(work, Status::AwaitingEdit);
+        } else if !matches!(work.check, Check::None | Check::Written) {
+            await_approval(work, Status::AwaitingCheck);
+        } else {
+            finish(work, Status::Completed, None);
         }
-        Err(Failure::TimedOut) => finish(&mut work, Status::TimedOut, None),
-        Err(error) => finish(&mut work, Status::Failed, Some(error)),
     }
-    save(&tx, owner, &work)?;
-    tx.commit()?;
     Ok(())
 }
 

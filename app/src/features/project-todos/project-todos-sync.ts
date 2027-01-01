@@ -483,10 +483,10 @@ export function createProjectTodosSync(
         }
     }
 
-    async function archiveCompleted(scope: TodoArchiveScope) {
+    async function archiveCompleted(scope: TodoArchiveScope, expected: number | undefined) {
         if (localArchive.value) {
             try {
-                return { error: '', archived: await localArchive.value.archive(scope) }
+                return { error: '', archived: await localArchive.value.archive(scope, expected) }
             } catch (error) {
                 return { error: errorMessage(error), archived: 0 }
             }
@@ -495,10 +495,10 @@ export function createProjectTodosSync(
         return { error, archived: result?.status === 'saved' && 'archived' in result ? result.archived : 0 }
     }
 
-    async function restoreArchived(archiveId: string) {
+    async function restoreArchived(archiveId: string, expected: number | undefined) {
         if (localArchive.value) {
             try {
-                await localArchive.value.restore(archiveId)
+                await localArchive.value.restore(archiveId, expected)
                 return ''
             } catch (error) {
                 return errorMessage(error)

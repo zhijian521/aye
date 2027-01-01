@@ -47,9 +47,36 @@ export function createDesktopBoard(workspace: Workspace) {
         workspace.edited.value++
     }
     let checked = ''
-    async function archive(scope: TodoArchiveScope | 'automatic', selected?: Space) {
-        const space = selected ?? (await ready())
-        const archived = await workspace.run<number>('archive', { scope, operation: crypto.randomUUID() }, space)
+    async function writeHistory(fields: { scope: TodoArchiveScope } | { id: string }, expected: number | undefined) {
+        if (expected === undefined) throw new Error(t('syncSettings.listChanged'))
+        const space = await ready()
+        const op = 'id' in fields ? 'restore' : 'archive'
+        const request = { ...fields, expected, operation: crypto.randomUUID() }
+        for (let attempt = 0; ; attempt++) {
+            try {
+                const result = await workspace.run<number | { archiveId: string }>(op, request, space)
+                const count = typeof result === 'number' ? result : 1
+                if (count) modified()
+                return count
+            } catch (error) {
+                if (space !== workspace.current.value) throw error
+                const code = (error as { code?: unknown })?.code
+                const uncertain = typeof code !== 'string' || code === 'unavailable'
+                // Replay the original receipt, never a new operation against a newer list.
+                if (uncertain && attempt === 0) continue
+                if (uncertain || code === 'conflict') workspace.changed.value++
+                throw error
+            }
+        }
+    }
+    const archive = (scope: TodoArchiveScope, expected: number | undefined) => writeHistory({ scope }, expected)
+    const restore = (id: string, expected: number | undefined) => writeHistory({ id }, expected)
+    async function archiveDue(space: Space) {
+        const archived = await workspace.run<number>(
+            'archive',
+            { scope: 'automatic', operation: crypto.randomUUID() },
+            space,
+        )
         if (archived) modified()
         return archived
     }
@@ -57,7 +84,7 @@ export function createDesktopBoard(workspace: Workspace) {
         const space = await ready()
         const key = space.lease + new Date().toISOString().slice(0, 10)
         if (!force && checked === key) return
-        while ((await archive('automatic', space)) === 100) {
+        while ((await archiveDue(space)) === 100) {
             /* Commit large backlogs in batches. */
         }
         checked = key
@@ -70,11 +97,8 @@ export function createDesktopBoard(workspace: Workspace) {
             }
         }
     }
-    async function restore(id: string) {
-        await workspace.run('restore', { id, operation: crypto.randomUUID() }, await ready())
-        modified()
-    }
-    const list = async (query: TodoArchiveQuery) => workspace.run<TodoArchivePage>('history', { query }, await ready())
+    const list = async (query: TodoArchiveQuery) =>
+        workspace.run<TodoArchivePage & { revision: number }>('history', { query }, await ready())
     const stats = async () => workspace.run<TodoArchiveStats>('stats', {}, await ready())
     const detail = async (id: string) => workspace.run<ProjectTask>('detail', { id }, await ready())
     async function saveInSpace(

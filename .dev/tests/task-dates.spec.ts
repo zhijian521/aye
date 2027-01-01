@@ -28,13 +28,16 @@ import { i18n } from '../../app/src/localization'
 
 function inZone(zone: string, check: () => void) {
     const previous = process.env.TZ
+    const originalZone = Intl.DateTimeFormat().resolvedOptions().timeZone
     try {
         process.env.TZ = zone
         check()
     } finally {
+        // On Windows deleting TZ alone can leave Node using the last explicit time zone.
+        process.env.TZ = previous ?? originalZone
         if (previous === undefined) delete process.env.TZ
-        else process.env.TZ = previous
     }
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(originalZone)
 }
 
 const plan = {

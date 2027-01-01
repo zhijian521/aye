@@ -860,7 +860,7 @@ fn local_archive_boundary_paging_and_restore() {
     assert_eq!(execute(&mut db, &stats, None).unwrap()["total"], 28);
     execute(
         &mut db,
-        &json!({"op":"restore","lease":lease,"id":id}),
+        &json!({"op":"restore","lease":lease,"id":id,"operation":uuid(),"expected":5}),
         None,
     )
     .unwrap();
@@ -888,7 +888,7 @@ fn local_archive_boundary_paging_and_restore() {
         .unwrap();
     execute(
         &mut db,
-        &json!({"op":"restore","lease":lease,"id":id}),
+        &json!({"op":"restore","lease":lease,"id":id,"operation":uuid(),"expected":7}),
         None,
     )
     .unwrap();
@@ -907,6 +907,196 @@ fn local_archive_boundary_paging_and_restore() {
         board::read(&db, text(&copy).unwrap()).unwrap(),
         board::read(&db, "guest").unwrap()
     );
+}
+
+#[test]
+fn invalid_archive_attempts_never_publish_a_change_or_replay_across_leases() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let lease = local(&mut db);
+    board::write(&db, "guest", &sample()).unwrap();
+    let request =
+        json!({"op":"archive","scope":"all","operation":uuid(),"lease":lease,"expected":4});
+    for (field, value) in [
+        ("expected", Value::Null),
+        ("expected", json!(-1)),
+        ("operation", json!("invalid")),
+        ("scope", json!("invalid")),
+    ] {
+        let mut bad = request.clone();
+        bad[field] = value;
+        assert_eq!(execute(&mut db, &bad, None), Err(Error::Invalid));
+    }
+    assert_eq!(board::read(&db, "guest").unwrap(), sample());
+    assert_eq!(execute(&mut db, &request, None).unwrap(), 1);
+    let account = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("other"),
+    )
+    .unwrap();
+    assert_eq!(execute(&mut db, &request, None), Err(Error::Changed));
+    let automatic =
+        json!({"op":"archive","scope":"automatic","operation":uuid(),"lease":account["lease"]});
+    assert_eq!(execute(&mut db, &automatic, None).unwrap(), 0);
+    let count: i64 = db
+        .query_row("SELECT COUNT(*) FROM operation_results", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[test]
+fn competing_windows_archive_and_restore_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("windows.db");
+    let mut first = open(&path).unwrap();
+    let lease = local(&mut first);
+    board::write(&first, "guest", &sample()).unwrap();
+    let mut second = open(&path).unwrap();
+    let history = json!({"op":"history","lease":lease,"query":{"page":0,"search":""}});
+    for revision in [4, 5] {
+        let page = execute(&mut first, &history, None).unwrap();
+        assert_eq!(page, execute(&mut second, &history, None).unwrap());
+        let mut action = if revision == 4 {
+            json!({"op":"archive","scope":"all"})
+        } else {
+            json!({"op":"restore","id":page["items"][0]["id"]})
+        };
+        action["expected"] = json!(revision);
+        action["lease"] = lease.clone();
+        action["operation"] = json!(uuid());
+        let mut other = action.clone();
+        other["operation"] = json!(uuid());
+        let gate = std::sync::Barrier::new(2);
+        let race = |db: &mut Connection, req: &Value| {
+            gate.wait();
+            execute(db, req, None)
+        };
+        let (a, b) = std::thread::scope(|s| {
+            let a = s.spawn(|| race(&mut first, &action));
+            let b = race(&mut second, &other);
+            (a.join().unwrap(), b)
+        });
+        let (winner, result, loser) = if a.is_ok() {
+            (&action, a, b)
+        } else {
+            (&other, b, a)
+        };
+        assert_eq!(loser, Err(Error::Conflict));
+        assert!(result.is_ok());
+        assert_eq!(execute(&mut second, winner, None), result);
+        assert_eq!(page["revision"], revision);
+        let refreshed = execute(&mut first, &history, None).unwrap();
+        assert_eq!(refreshed["revision"], revision + 1);
+        assert_eq!(refreshed["total"], 5 - revision);
+    }
+    let board = board::read(&first, "guest").unwrap();
+    assert_eq!(board["projects"][0]["tasks"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        board["projects"][0]["tasks"][2],
+        sample()["projects"][0]["tasks"][1]
+    );
+}
+
+#[test]
+fn old_archive_page_cannot_restore_a_replacement_or_change_destination() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let lease = local(&mut db);
+    let mut seed = sample();
+    let project = &mut seed["projects"][0];
+    project["tasks"][1]["plan"] = project["tasks"][0]["plan"].clone();
+    let mut task = project["tasks"][1].clone();
+    let pid = project["id"].clone();
+    board::write(&db, "guest", &seed).unwrap();
+    let archive = |expected: i64| json!({"op":"archive","lease":lease,"scope":"all","operation":uuid(),"expected":expected});
+    execute(&mut db, &archive(4), None).unwrap();
+    let history = json!({"op":"history","lease":lease,"query":{"page":0,"search":""}});
+    let page = execute(&mut db, &history, None).unwrap();
+    let id = &page["items"][0]["id"];
+    let restore = |expected: i64| json!({"op":"restore","lease":lease,"id":id,"operation":uuid(),"expected":expected});
+    execute(&mut db, &restore(5), None).unwrap();
+    task["title"] = json!("新版");
+    let save = json!({"op":"save","lease":lease,"expected":6,"operation":uuid(),"command":edit_command(&pid,&task)});
+    execute(&mut db, &save, None).unwrap();
+    execute(&mut db, &archive(7), None).unwrap();
+    assert_eq!(execute(&mut db, &restore(5), None), Err(Error::Conflict));
+    assert_eq!(
+        execute(&mut db, &history, None).unwrap()["items"][0]["id"],
+        *id
+    );
+    let mut board = board::read(&db, "guest").unwrap();
+    board["projects"][0]["archived"] = json!(true);
+    board["revision"] = json!(9);
+    let switch = json!({"op":"save","lease":lease,"expected":8,"operation":uuid(),"board":board,"command":{"type":"project.archive","id":pid,"archived":true}});
+    execute(&mut db, &switch, None).unwrap();
+    assert_eq!(execute(&mut db, &restore(8), None), Err(Error::Conflict));
+    assert_eq!(board::read(&db, "guest").unwrap(), board);
+    execute(&mut db, &restore(9), None).unwrap();
+    let after = board::read(&db, "guest").unwrap();
+    assert_eq!(after["projects"][2]["title"], "收件箱");
+    assert_eq!(after["projects"][2]["tasks"], json!([task]));
+}
+
+#[test]
+fn archive_receipts_survive_restart_and_roll_back_with_the_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("receipts.db");
+    let mut db = open(&path).unwrap();
+    let space = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("user"),
+    )
+    .unwrap();
+    let lease = &space["lease"];
+    let key = text(&space["id"]).unwrap();
+    board::write(&db, key, &sample()).unwrap();
+    let archive =
+        json!({"op":"archive","lease":lease,"scope":"all","expected":4,"operation":uuid()});
+    let history = json!({"op":"history","lease":lease,"query":{"page":0,"search":""}});
+    let mut action = archive.clone();
+    let queue = json!({"op":"queue","lease":lease});
+    let mut empty = Value::Null;
+    for step in 0..2 {
+        let board = board::read(&db, key).unwrap();
+        let page = execute(&mut db, &history, None).unwrap();
+        db.execute_batch("CREATE TEMP TRIGGER interrupt BEFORE INSERT ON operation_results BEGIN SELECT RAISE(ABORT,'interrupt'); END;").unwrap();
+        assert_eq!(execute(&mut db, &action, None), Err(Error::Conflict));
+        assert_eq!(board::read(&db, key).unwrap(), board);
+        assert_eq!(execute(&mut db, &history, None).unwrap(), page);
+        assert!(execute(&mut db, &queue, None).unwrap().is_null());
+        drop(db);
+        db = open(&path).unwrap();
+        let result = execute(&mut db, &action, None).unwrap();
+        drop(db);
+        db = open(&path).unwrap();
+        assert_eq!(execute(&mut db, &action, None).unwrap(), result);
+        let item = execute(&mut db, &queue, None).unwrap();
+        assert_eq!(item["body"]["base"], sample()["projects"][0]["tasks"][1]);
+        assert_eq!(item["revision"], 5 + step);
+        if step == 0 {
+            empty =
+                json!({"op":"archive","lease":lease,"scope":"all","expected":5,"operation":uuid()});
+            assert_eq!(execute(&mut db, &empty, None).unwrap(), 0);
+            action = json!({"op":"restore","lease":lease,"id":item["body"]["command"]["archiveId"],"expected":5,"operation":uuid()});
+            let ack = json!({"op":"ack","lease":lease,"operation":item["operation"],"revision":5});
+            execute(&mut db, &ack, None).unwrap();
+        }
+    }
+    assert_eq!(execute(&mut db, &empty, None).unwrap(), 0);
+    empty["expected"] = json!(6);
+    assert_eq!(execute(&mut db, &empty, None), Err(Error::Conflict));
+    assert_eq!(board::read(&db, key).unwrap()["revision"], 6);
+    let block = json!({"op":"block","lease":lease,"operation":action["operation"],"revision":6,"current":null});
+    execute(&mut db, &block, None).unwrap();
+    let project = &sample()["projects"][0];
+    for (expected, index) in [(6, 1), (7, 0)] {
+        let mut edit = edit_command(&project["id"], &project["tasks"][index]);
+        edit["title"] = json!("edit");
+        let save = json!({"op":"save","lease":lease,"operation":uuid(),"expected":expected,"command":edit});
+        execute(&mut db, &save, None).unwrap();
+    }
+    let next = execute(&mut db, &queue, None).unwrap();
+    assert_eq!(next["body"]["command"]["id"], project["tasks"][0]["id"]);
 }
 
 #[test]
@@ -934,7 +1124,8 @@ fn outbox_is_durable_ordered_and_idempotent() {
     let mut invalid = save.clone();
     invalid["command"]["title"] = json!("changed");
     assert_eq!(execute(&mut db, &invalid, None), Err(Error::Conflict));
-    let archive = json!({"op":"archive","scope":"all","lease":lease,"operation":uuid()});
+    let archive =
+        json!({"op":"archive","scope":"all","lease":lease,"operation":uuid(),"expected":5});
     assert_eq!(execute(&mut db, &archive, None).unwrap(), 1);
     assert_eq!(execute(&mut db, &archive, None).unwrap(), 1);
     drop(db);
@@ -1312,7 +1503,10 @@ fn archive_search_preserves_scope_literal_matches_and_page_order() {
     assert_eq!(month["total"], 1);
     assert_eq!(month["items"][0]["id"], "b");
     let empty = list(json!({"search":"周报","page":4,"projectId":"q","month":"2026-01"}));
-    assert_eq!(empty, json!({"page":0,"pageSize":25,"total":0,"items":[]}));
+    assert_eq!(
+        empty,
+        json!({"revision":0,"page":0,"pageSize":25,"total":0,"items":[]})
+    );
 }
 
 #[test]
@@ -1426,7 +1620,8 @@ fn offline_edits_survive_switches_and_restore_into_an_empty_database_without_upl
     command["title"] = json!("offline");
     let save = json!({"op":"save","lease":lease,"expected":4,"operation":uuid(),"command":command});
     execute(&mut db, &save, None).unwrap();
-    let archive = json!({"op":"archive","scope":"all","lease":lease,"operation":uuid()});
+    let archive =
+        json!({"op":"archive","scope":"all","lease":lease,"operation":uuid(),"expected":5});
     assert_eq!(execute(&mut db, &archive, None).unwrap(), 1);
     drop(db);
 

@@ -179,7 +179,9 @@ fn list(db: &Connection, space: &str, q: &Value) -> Result<Value> {
         }
         items.push(item);
     }
-    Ok(json!({"page":page,"pageSize":PAGE_SIZE,"total":total,"items":items}))
+    Ok(
+        json!({"revision":revision(db,space)?,"page":page,"pageSize":PAGE_SIZE,"total":total,"items":items}),
+    )
 }
 
 fn stats(db: &Connection, space: &str) -> Result<Value> {

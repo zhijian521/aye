@@ -123,7 +123,8 @@ pub(super) fn apply(db: &Connection, space: &str, req: &Value) -> Result<Value> 
             &json!({"command":{"type":"history.restore","archiveId":req["id"]},"base":result["snapshot"]}),
         )?;
     }
-    if req.get("operation").is_some() && !(req["op"] == "archive" && visible == 0) {
+    let idle_check = req["op"] == "archive" && req["scope"] == "automatic" && visible == 0;
+    if req.get("operation").is_some() && !idle_check {
         db.execute(
             "INSERT INTO operation_results VALUES(?,?,?,?)",
             params![space, op, signature, visible.to_string()],
@@ -258,9 +259,14 @@ fn next(db: &Connection, space: &str) -> Result<Value> {
     while let Some(row) = rows.next()? {
         let body = decode(&row.get::<_, String>(1)?)?;
         let cmd = &body["command"];
+        // A restore carries only the archive ID on the wire. Later edits use the task ID.
+        let restored_task = (cmd["type"] == "history.restore")
+            .then(|| body["base"]["id"].as_str())
+            .flatten();
         let keys = ["id", "projectId", "archiveId", "destinationProjectId"]
             .into_iter()
-            .filter_map(|k| cmd[k].as_str());
+            .filter_map(|k| cmd[k].as_str())
+            .chain(restored_task);
         // Only in-place edits and completion depend solely on one task. A blocked
         // move, reorder or project change fences both sides for all later writes.
         let single = match (

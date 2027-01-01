@@ -22,6 +22,8 @@
 
 在仓库根目录运行 `npm run test:dates`，可快速验证跨时区日期网格、任务落点、改期命令、今日归类、习惯周期、提醒和节假日数据。用例在 [task-dates.spec.ts](../../.dev/tests/task-dates.spec.ts)，无需启动 Vite、本地服务或安装 Chromium。
 
+切换时区的用例结束后要恢复进程原本使用的时区和 `TZ` 环境变量。Windows 下只删除变量可能让同一进程的后续用例仍按上个时区创建日期。用同一个测试进程依次执行跨时区和首页今日待办用例，核对两边的日期一致。
+
 - 改日历布局、拖拽或键盘交互时，运行 `npm run test:module -- calendar`，覆盖日期规则和[页面回归](../../.dev/tests/calendar.spec.ts)。
 - 改共用日期规则时，先跑 `npm run test:dates`，再运行 `npm run test:changed`。对 `task-planning.ts` 的改动会补跑日历、[待办契约](../../.dev/tests/project-todo-contract.spec.ts)、[待办日程](todos.md#日程回归)、[首页今日待办](../../.dev/tests/workbench-home.spec.ts)和[习惯周期](../../.dev/tests/habits.spec.ts)的用例。
 - 改字段、同步命令或服务端校验时，同步检查[待办服务接口](../../server/README.md#待办清单)和两端共用的[命令样例](../../server/tests/fixtures/project-todo-commands.json)。

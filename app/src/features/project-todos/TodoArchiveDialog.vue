@@ -25,11 +25,12 @@ const props = defineProps<{ sync: ProjectTodosSync; openExternal?: (url: string)
 const open = defineModel<boolean>('open', { required: true })
 const scope = ref<TodoArchiveScope>('olderThanMonth')
 const pendingScope = ref<TodoArchiveScope>(scope.value)
+let pendingRevision: number | undefined
 const query = ref('')
 const month = ref('')
 const projectId = ref('')
 const projectName = ref('')
-const page = ref<TodoArchivePage>()
+const page = ref<TodoArchivePage & { revision?: number }>()
 const stats = ref<TodoArchiveStats>()
 const loading = ref(false)
 const loadingStats = ref(false)
@@ -71,6 +72,7 @@ const archiveDisabled = computed(() => {
         archiving.value ||
         !!restoring.value ||
         props.sync.writing.value ||
+        (props.sync.localArchive.value && page.value?.revision === undefined) ||
         (!props.sync.localArchive.value && (state.kind !== 'ready' || state.local !== undefined))
     )
 })
@@ -200,6 +202,7 @@ function onKey(event: KeyboardEvent) {
 
 function openConfirmation() {
     pendingScope.value = scope.value
+    pendingRevision = page.value?.revision
     confirming.value = true
 }
 
@@ -212,10 +215,12 @@ async function archiveCompleted() {
     actionError.value = ''
     feedback.value = ''
     try {
-        const result = await props.sync.archiveCompleted(scope.value)
+        const result = await props.sync.archiveCompleted(scope.value, pendingRevision)
         if (current !== lifetime) return
-        if (result.error) actionError.value = result.error
-        else {
+        if (result.error) {
+            actionError.value = result.error
+            if (props.sync.localArchive.value) await refresh('keep')
+        } else {
             feedback.value = result.archived
                 ? t('todos.archiveMoved', { count: result.archived })
                 : t('todos.archiveNothingToMove')
@@ -233,14 +238,19 @@ async function restore(id: string) {
     actionError.value = ''
     feedback.value = ''
     try {
-        const failure = await props.sync.restoreArchived(id)
+        const failure = await props.sync.restoreArchived(id, page.value?.revision)
         if (current !== lifetime) return
-        if (failure) actionError.value = failure
-        else {
-            const index = page.value?.items.findIndex((item) => item.id === id) ?? 0
+        const index = Math.max(0, page.value?.items.findIndex((item) => item.id === id) ?? 0)
+        if (failure) {
+            actionError.value = failure
+            if (props.sync.localArchive.value) {
+                await refresh('keep')
+                if (current === lifetime && !entry.value) focusRow(index)
+            }
+        } else {
             detailId.value = ''
             feedback.value = t('todos.archiveRestored')
-            await refresh(Math.max(0, index))
+            await refresh(index)
         }
     } finally {
         if (current === lifetime) restoring.value = ''

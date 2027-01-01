@@ -238,29 +238,36 @@ fn handle(db: &Connection, req: &Value, verified: Option<&str>) -> Result<Value>
         _ => Err(Error::Invalid),
     }
 }
+fn revision(db: &Connection, space: &str) -> Result<i64> {
+    Ok(
+        db.query_row("SELECT revision FROM spaces WHERE id=?", [space], |r| {
+            r.get(0)
+        })?,
+    )
+}
 fn mutate(db: &Connection, space: &str, req: &Value) -> Result<Value> {
-    match text(&req["op"])? {
-        "save" => {
-            let rev: i64 =
-                db.query_row("SELECT revision FROM spaces WHERE id=?", [space], |r| {
-                    r.get(0)
-                })?;
-            if rev != number(&req["expected"])? {
-                return Err(Error::Conflict);
-            }
-            if req.get("board").is_none() {
-                board::update_task(db, space, &req["command"], rev)?;
-                return Ok(json!(true));
-            }
-            let next = &req["board"];
-            if number(&next["revision"])? != rev + 1 {
-                return Err(Error::Invalid);
-            }
-            board::write(db, space, next)?;
-            Ok(json!(true))
-        }
-        _ => archive::run(db, space, req),
+    if req["op"] == "archive" && req["scope"] == "automatic" {
+        return archive::run(db, space, req);
     }
+    // Check the displayed revision only after outbox::apply has replayed any receipt.
+    let rev = number(&req["expected"])?;
+    if rev != revision(db, space)? {
+        return Err(Error::Conflict);
+    }
+    if req["op"] != "save" {
+        Uuid::parse_str(text(&req["operation"])?).map_err(|_| Error::Invalid)?;
+        return archive::run(db, space, req);
+    }
+    if req.get("board").is_none() {
+        board::update_task(db, space, &req["command"], rev)?;
+    } else {
+        let next = &req["board"];
+        if number(&next["revision"])? != rev + 1 {
+            return Err(Error::Invalid);
+        }
+        board::write(db, space, next)?;
+    }
+    Ok(json!(true))
 }
 fn execute(db: &mut Connection, req: &Value, verified: Option<&str>) -> Result<Value> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;

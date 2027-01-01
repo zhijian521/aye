@@ -43,6 +43,38 @@ test('local todo writes follow the shared command contract', { tag: '@logic' }, 
 })
 
 test(
+    'desktop archive retries a lost reply once in the same space and never replays a conflict',
+    { tag: ['@logic', '@todos.archive', '@todos.sync'] },
+    async () => {
+        const writes: Record<string, unknown>[] = []
+        const request = async (req: Record<string, unknown>) => {
+            if (req.op === 'select') return { lease: req.mode, settings: {} }
+            writes.push(req)
+            if (req.id === 'stale') throw { code: 'conflict' }
+            if (req.id === 'switch') await workspace.select('account')
+            if (writes.length % 2 || req.id === 'switch') throw new Error('lost reply')
+            return req.op === 'archive' ? 1 : {}
+        }
+        const workspace = createWorkspace(request as Parameters<typeof createWorkspace>[0])
+        await workspace.select('local')
+        const desktop = createDesktopBoard(workspace)
+        await expect(desktop.archive('all', 4)).resolves.toBe(1)
+        await desktop.restore('item', 5)
+        expect(writes[0]).toMatchObject({ op: 'archive', expected: 4, scope: 'all', operation: expect.any(String) })
+        expect(writes[2]).toMatchObject({ op: 'restore', expected: 5, id: 'item', operation: expect.any(String) })
+        expect(writes[0]).toEqual(writes[1])
+        expect(writes[2]).toEqual(writes[3])
+        expect(writes[0].operation).not.toEqual(writes[2].operation)
+        const changed = workspace.changed.value
+        await expect(desktop.restore('stale', 5)).rejects.toMatchObject({ code: 'conflict' })
+        expect(workspace.changed.value).toBe(changed + 1)
+        await expect(desktop.restore('switch', 6)).rejects.toThrow()
+        expect(writes).toHaveLength(6)
+        expect(workspace.edited.value).toBe(2)
+    },
+)
+
+test(
     'desktop completion commits one command and keeps previews isolated',
     { tag: ['@logic', '@todos.sync'] },
     async () => {

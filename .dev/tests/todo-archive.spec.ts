@@ -339,7 +339,12 @@ test(
 
 async function desktopArchive(
     page: Page,
-    handle: (request: { op: string; scope: string; query?: { page: number } }) => unknown,
+    handle: (request: {
+        op: string
+        scope: string
+        expected?: number
+        query?: { page: number; search: string }
+    }) => unknown,
 ) {
     await page.exposeFunction('testWorkspace', handle)
     await page.addInitScript(() => {
@@ -388,7 +393,7 @@ test(
             if (op === 'board') return { revision: 1, projects: [] }
             if (op === 'stats')
                 return (total === 25 ? Promise.resolve() : slowStats).then(() => ({ total, months: [], projects: [] }))
-            if (op === 'history') return { page: 0, pageSize: 25, total, items }
+            if (op === 'history') return { revision: total, page: 0, pageSize: 25, total, items }
             if (op === 'detail')
                 return {
                     id: items[19].id,
@@ -448,7 +453,7 @@ test(
             if (op === 'board') return { revision: 1, projects: [] }
             if (op === 'stats') return { total, months: [], projects: [] }
             if (op === 'history' && query) {
-                const result = { page: query.page, pageSize: 1, total, items: [items[query.page]] }
+                const result = { revision: total, page: query.page, pageSize: 1, total, items: [items[query.page]] }
                 reads.push(query.page)
                 if (query.page === 1) await pending
                 return result
@@ -469,6 +474,78 @@ test(
         await expect(dialog.locator('.metric-card')).toContainText('3')
         await expect(dialog.getByRole('button', { name: '第二条' })).toBeFocused()
         expect(reads).toEqual([0, 1, 1])
+    },
+)
+
+test(
+    'desktop archive keeps the confirmed version, refreshes a replaced snapshot and preserves the search',
+    { tag: ['@todos.archive', '@todos.sync'] },
+    async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2026-12-01T10:00:00Z'))
+        const id = randomUUID()
+        let revision = 3
+        let nextDay = false
+        const expected: (number | undefined)[] = []
+        const { dialog } = await desktopArchive(page, ({ op, scope, expected: version, query }) => {
+            const title = '校对 ' + revision
+            const total = Number(revision < 6)
+            if (op === 'select') return { id: 'guest', owner: null, lease: 'one', settings: {} }
+            if (op === 'board') return { revision, projects: [] }
+            if (op === 'stats') return { total, months: [], projects: [] }
+            if (op === 'history') {
+                const item = {
+                    id,
+                    title,
+                    projectId: 'a',
+                    projectTitle: '项目',
+                    archivedAt: '2026-05-0' + revision + 'T12:00:00Z',
+                }
+                return {
+                    revision,
+                    page: 0,
+                    pageSize: 25,
+                    total,
+                    items: total && title.includes(query!.search) ? [item] : [],
+                }
+            }
+            if (op === 'detail')
+                return { id, title, completed: true, dueDate: null, description: '详情版本 ' + revision }
+            if (op === 'archive' && scope === 'automatic') {
+                if (!nextDay) return 0
+                nextDay = false
+                revision++
+                return 1
+            }
+            if (op === 'archive' || op === 'restore') {
+                expected.push(version)
+                if (op === 'restore') revision++
+                throw 'conflict'
+            }
+            return null
+        })
+        await page.setViewportSize(minimumViewport)
+        await dialog.getByRole('button', { name: '开始归档' }).click()
+        nextDay = true
+        await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await expect(page.locator('.archive-item-title')).toHaveText('校对 4')
+        await page.getByRole('button', { name: '确认归档' }).click()
+        await expect(dialog.getByText('清单已更改，请重试。')).toBeVisible()
+        const search = dialog.getByRole('searchbox', { name: '搜索归档待办' })
+        await search.fill('校对')
+        const row = dialog.getByRole('button', { name: '校对 4' })
+        await expect(row).toBeEnabled()
+        await row.press('Enter')
+        await expect(dialog.getByText('详情版本 4')).toBeVisible()
+        const restore = dialog.getByRole('button', { name: '恢复到清单' })
+        await restore.press('Enter')
+        await expect(dialog.getByText('详情版本 5')).toBeVisible()
+        await expect(dialog.getByText('详情版本 4')).toHaveCount(0)
+        await restore.press('Enter')
+        await expect(search).toBeFocused()
+        await expect(search).toHaveValue('校对')
+        await expect(dialog.locator('.archive-item-title')).toHaveCount(0)
+        expect(expected).toEqual([3, 4, 5])
     },
 )
 
@@ -506,7 +583,13 @@ test(
                 case 'stats':
                     return { total: Number(archived), months: [], projects: [] }
                 case 'history':
-                    return { page: 0, pageSize: 25, total: Number(archived), items: archived ? [item] : [] }
+                    return {
+                        revision: archived ? 4 : 3,
+                        page: 0,
+                        pageSize: 25,
+                        total: Number(archived),
+                        items: archived ? [item] : [],
+                    }
                 case 'archive':
                     if (request.scope === 'automatic') return 0
                     archived = true

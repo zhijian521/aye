@@ -33,7 +33,7 @@ const dates = computed(() => {
 })
 
 watch(
-    [() => props.entry.id, attempt],
+    [() => props.entry.id, () => props.entry.archivedAt, attempt],
     async ([id], _, onCleanup) => {
         let current = true
         onCleanup(() => {

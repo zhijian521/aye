@@ -60,7 +60,8 @@ Agent 丢失完成或改期回执后只核对原空间的下一版本。完成�
 单条完成与撤销的性能对照使用临时文件库，运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked benchmark_task_completion -- --ignored --nocapture --test-threads=1`。将筛选名改为 `benchmark_task_edit` 可对照同项目改名。分别核对访客和账号空间的版本、任务内容、操作回执与待传数量。耗时只包含原生工作区调用，不含编译、页面渲染和网络。
 
 - Windows 的首页、日历和待办经 [desktop-board](../../app/src/features/project-todos/desktop-board.ts) 读写同一 SQLite 空间。网页清单可从[网页预览](../../app/src/features/project-todos/WebDataExport.vue)导出，在桌面端恢复到独立空间。
-- [后台传输](../../app/src/features/project-todos/transfer.ts)按原始操作 ID 补传。保存唤醒、联网、前台和每 30 秒检查。测试暂停、限流、断网重启、响应丢失与重复回执。冲突处理前保留两份内容。
+- [后台传输](../../app/src/features/project-todos/transfer.ts)按原始操作 ID 补传。断网失败后，收到联网事件立即重试。普通唤醒遵守退避，联网也不能绕过服务端限流、拒绝或暂停。退出或切换空间使在途回执失效。测试重启后仅原服务、原账号验证且开启同步时补传，响应丢失后重试不重复写入。
+- 冲突保留双方内容。同项目其他任务的改名、改期和完成可先传，同一任务和依赖项目结构的操作按顺序等待。合并标题初始带入本机值，轮询同一操作保留正在编辑的内容。用隔离 SQLite 复查冲突前后队列，导出后在空库恢复并比对清单与历史，副本不携带原账号的待传操作。
 - 设置 → 账号 → 数据与同步中核对账号、数量与历史范围。复制活动清单会创建新 ID，原本机空间和已归档历史保留。
 - [原生用例](../../app/src-tauri/src/workspace/tests.rs)覆盖重启、冲突、分页、会话与备份。服务端变更流见[协议与切换](../../server/README.md#待办增量升级)。
 

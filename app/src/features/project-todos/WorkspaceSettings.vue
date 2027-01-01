@@ -108,9 +108,13 @@ async function refresh() {
 const transfer = props.sync.transfer!
 const conflict = transfer.conflict
 const mergedTitle = ref('')
-watch(conflict, (value) => {
-    mergedTitle.value = String(value?.item.body.command.title ?? '')
-})
+watch(
+    () => conflict.value?.item.operation,
+    () => {
+        mergedTitle.value = String(conflict.value?.item.body.command.title ?? '')
+    },
+    { immediate: true },
+)
 const account = computed(() => {
     const owner = props.sync.session.value?.owner
     if (!owner || (space.value?.owner && space.value.owner !== owner)) return

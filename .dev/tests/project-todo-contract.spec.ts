@@ -269,12 +269,14 @@ test(
         const { createTransfer } = await import('../../app/src/features/project-todos/transfer')
         const first = { operation: 'a', revision: 1, body: { command: {}, base: null } }
         const entries = [first]
+        let onAck: (() => void) | undefined
         const request = async (req: Record<string, unknown>) => {
             if (req.op === 'select') return { lease: req.mode, settings: { todos: true } }
             if (req.op === 'queue') return entries[0] ?? null
             if (req.op === 'ack') {
                 expect(req.operation).toBe(entries[0]?.operation)
                 entries.shift()
+                onAck?.()
             }
             if (req.op === 'cursor') return { since: 0 }
             if (req.op === 'receive') return { changed: false }
@@ -315,8 +317,105 @@ test(
         release()
         await late
         expect(entries).toEqual([first])
+        const progress = storage.progress.value
+        onAck = sync.reset
+        await sync.run()
+        expect(entries).toEqual([])
+        expect(storage.progress.value).toBe(progress)
         expect(sync.lastSuccess.value).toBe(0)
         expect(receipts).toEqual(['a-synced', 'b-synced'])
+    },
+)
+
+test(
+    'only reconnect bypasses network backoff and retries the original operation',
+    { tag: ['@logic', '@todos.sync'] },
+    async () => {
+        const { AccountHttpError, AccountNetworkError } = await import('../../app/src/contracts/account-service')
+        const { createProjectTodosSync } = await import('../../app/src/features/project-todos/project-todos-sync')
+        const { effectScope, shallowRef } = await import('vue')
+        const owner = JSON.stringify(['https://one.example.test', 'alice'])
+        const connection = shallowRef<{ owner: string; session: number }>()
+        const entry = { operation: 'offline', revision: 1, body: { command: {}, base: null } }
+        const sent: [number, string][] = []
+        const acknowledged: string[] = []
+        const workspace = createWorkspace(async <T>(req: Record<string, unknown>) => {
+            if (req.op === 'select') return { lease: 'a', owner, settings: { todos: true } } as T
+            if (req.op === 'queue') return (acknowledged.length ? null : entry) as T
+            if (req.op === 'ack') acknowledged.push(String(req.operation))
+            if (req.op === 'cursor') return { since: 1 } as T
+            if (req.op === 'receive') return { changed: false } as T
+            return 0 as T
+        })
+        const { settings } = await workspace.select('resume')
+        const scope = effectScope()
+        let failure: Error | undefined = new AccountNetworkError('offline')
+        let inFlight: Promise<void> | undefined
+        const sync = scope.run(() =>
+            createProjectTodosSync(connection, {} as never, {} as never, workspace, (session) => ({
+                async send(item) {
+                    sent.push([session, item.operation])
+                    await inFlight
+                    if (failure) throw failure
+                    return { operation: item.operation, status: 'saved' }
+                },
+                async pull() {
+                    return { status: 'ready', through: 1, entries: [], next: null }
+                },
+            })),
+        )!
+        try {
+            await sync.poll(true)
+            connection.value = { owner: JSON.stringify(['https://two.example.test', 'alice']), session: 1 }
+            await sync.poll(true)
+            connection.value = { owner: JSON.stringify(['https://one.example.test', 'bob']), session: 2 }
+            await sync.poll(true)
+            settings.todos = false
+            connection.value = { owner, session: 3 }
+            await sync.poll(true)
+            settings.paused = true
+            settings.todos = true
+            await sync.poll(true)
+            expect(sent).toEqual([])
+            settings.paused = false
+            await sync.poll()
+            await sync.poll()
+            expect(sent).toEqual([[3, 'offline']])
+            failure = undefined
+            await sync.poll(true)
+            expect(sent).toEqual([
+                [3, 'offline'],
+                [3, 'offline'],
+            ])
+            expect(acknowledged).toEqual(['offline'])
+            // A reconnect can arrive before the old transport rejects. Coalesce both events.
+            acknowledged.length = 0
+            let reject!: (cause: Error) => void
+            inFlight = new Promise<void>((_, fail) => {
+                reject = fail
+            })
+            const pending = sync.poll()
+            await expect.poll(() => sent.length).toBe(3)
+            await sync.poll(true)
+            await sync.poll(true)
+            inFlight = undefined
+            reject(new AccountNetworkError('offline'))
+            await pending
+            await expect.poll(() => acknowledged, { timeout: 1500 }).toEqual(['offline'])
+            expect(sent).toHaveLength(4)
+            for (const status of [429, 503, 403]) {
+                acknowledged.length = 0
+                failure = new AccountHttpError(status, 'failure')
+                const count = sent.length
+                await sync.refresh()
+                await sync.poll(true)
+                expect(sent).toHaveLength(count + 1)
+                expect(acknowledged).toEqual([])
+            }
+        } finally {
+            scope.stop()
+            sync.transfer!.reset()
+        }
     },
 )
 
@@ -350,8 +449,9 @@ test('workbench reports offline, rejected and conflicting operations independent
         sync.reset()
         await sync.run()
     }
+    await sync.run()
     sync.reset()
-    expect([...new Set(seen)]).toEqual(['first-syncFailed', 'first-rejected', 'first-syncConflict'])
+    expect(seen).toEqual(['first-syncFailed', 'first-rejected', 'first-syncConflict'])
 })
 
 function queryFixture(load: () => Promise<ProjectBoard>) {

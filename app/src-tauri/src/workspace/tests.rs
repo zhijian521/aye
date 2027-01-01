@@ -1410,6 +1410,93 @@ fn web_backup_preview_does_not_publish_to_the_current_account() {
 }
 
 #[test]
+fn offline_edits_survive_switches_and_restore_into_an_empty_database_without_uploads() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("source.db");
+    let mut db = open(&path).unwrap();
+    let origin = "https://one.example.test";
+    let alice = json!([origin, "alice"]).to_string();
+    let account = json!({"op":"select","mode":"account"});
+    let space = execute(&mut db, &account, Some(&alice)).unwrap();
+    let lease = &space["lease"];
+    let board = sample();
+    board::write(&db, text(&space["id"]).unwrap(), &board).unwrap();
+    let project = &board["projects"][0];
+    let mut command = edit_command(&project["id"], &project["tasks"][0]);
+    command["title"] = json!("offline");
+    let save = json!({"op":"save","lease":lease,"expected":4,"operation":uuid(),"command":command});
+    execute(&mut db, &save, None).unwrap();
+    let archive = json!({"op":"archive","scope":"all","lease":lease,"operation":uuid()});
+    assert_eq!(execute(&mut db, &archive, None).unwrap(), 1);
+    drop(db);
+
+    let mut db = open(&path).unwrap();
+    let resume = json!({"op":"select","mode":"resume","origin":origin});
+    assert_eq!(execute(&mut db, &resume, None).unwrap()["owner"], alice);
+    let queue = json!({"op":"queue","lease":lease});
+    let head = execute(&mut db, &queue, None).unwrap();
+    assert_eq!(head["operation"], save["operation"]);
+    let file = execute(&mut db, &json!({"op":"export","lease":lease}), None).unwrap();
+    assert_eq!(file["payload"]["history"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        file["payload"]["board"]["projects"][0]["tasks"][0]["title"],
+        "offline"
+    );
+    let other = json!({"op":"select","mode":"resume","origin":"https://two.example.test"});
+    assert!(execute(&mut db, &other, None).unwrap()["owner"].is_null());
+    assert_eq!(execute(&mut db, &queue, None), Err(Error::Changed));
+    let bob = json!([origin, "bob"]).to_string();
+    let second = execute(&mut db, &account, Some(&bob)).unwrap();
+    assert!(execute(
+        &mut db,
+        &json!({"op":"queue","lease":second["lease"]}),
+        None
+    )
+    .unwrap()
+    .is_null());
+    let current = execute(&mut db, &account, Some(&alice)).unwrap();
+    let mut ack =
+        json!({"op":"ack","lease":lease,"operation":head["operation"],"revision":head["revision"]});
+    assert_eq!(execute(&mut db, &ack, None), Err(Error::Changed));
+    let queue = json!({"op":"queue","lease":current["lease"]});
+    assert_eq!(execute(&mut db, &queue, None).unwrap(), head);
+
+    let mut target = open(&dir.path().join("restored.db")).unwrap();
+    let guest = local(&mut target);
+    let restore = json!({"op":"restoreBackup","lease":guest,"file":file,"label":"copy"});
+    let id = execute(&mut target, &restore, None).unwrap();
+    let copy = execute(
+        &mut target,
+        &json!({"op":"select","mode":"copy","lease":guest,"id":id}),
+        None,
+    )
+    .unwrap();
+    assert!(copy["owner"].is_null());
+    let restored = execute(
+        &mut target,
+        &json!({"op":"export","lease":copy["lease"]}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(restored["payload"], file["payload"]);
+    assert_eq!(restored["checksum"], file["checksum"]);
+    assert_eq!(
+        target
+            .query_row("SELECT count(*) FROM pending", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+
+    ack["lease"] = current["lease"].clone();
+    execute(&mut db, &ack, None).unwrap();
+    assert_eq!(execute(&mut db, &ack, None), Err(Error::Conflict));
+    assert_eq!(
+        execute(&mut db, &queue, None).unwrap()["body"]["command"]["type"],
+        "history.archive"
+    );
+}
+
+#[test]
 fn decisions_keep_dependent_changes_and_allow_unrelated_work() {
     let mut db = open(Path::new(":memory:")).unwrap();
     let owner = execute(
@@ -1424,6 +1511,24 @@ fn decisions_keep_dependent_changes_and_allow_unrelated_work() {
     let body = json!({"command":{"type":"task.edit","projectId":"a","id":"b","title":"local"},"base":{"id":"b","title":"old"}});
     outbox::enqueue(&db, key, &first, &body).unwrap();
     outbox::enqueue(&db, key, &uuid(), &body).unwrap();
+    let edit = uuid();
+    let complete = uuid();
+    outbox::enqueue(&db, key, &edit, &json!({"command":{"type":"task.edit","projectId":"a","id":"c","destinationProjectId":"a"}})).unwrap();
+    outbox::enqueue(
+        &db,
+        key,
+        &complete,
+        &json!({"command":{"type":"task.complete","projectId":"a","id":"d","completed":true}}),
+    )
+    .unwrap();
+    // A move depends on the source and destination. Later changes on either side must wait.
+    for command in [
+        json!({"type":"task.edit","projectId":"a","id":"e","destinationProjectId":"z"}),
+        json!({"type":"task.edit","projectId":"a","id":"f"}),
+        json!({"type":"task.complete","projectId":"z","id":"g"}),
+    ] {
+        outbox::enqueue(&db, key, &uuid(), &json!({"command":command})).unwrap();
+    }
     let other = uuid();
     outbox::enqueue(
         &db,
@@ -1440,13 +1545,15 @@ fn decisions_keep_dependent_changes_and_allow_unrelated_work() {
         None,
     )
     .unwrap();
-    assert_eq!(execute(&mut db, &queue, None).unwrap()["operation"], other);
-    execute(
-        &mut db,
-        &json!({"op":"ack","operation":other,"revision":0,"lease":lease}),
-        None,
-    )
-    .unwrap();
+    for operation in [edit, complete, other] {
+        assert_eq!(
+            execute(&mut db, &queue, None).unwrap()["operation"],
+            operation
+        );
+        let ack = json!({"op":"ack","operation":operation,"revision":0,"lease":lease});
+        execute(&mut db, &ack, None).unwrap();
+        assert_eq!(execute(&mut db, &ack, None), Err(Error::Conflict));
+    }
     assert_eq!(execute(&mut db, &queue, None).unwrap()["conflict"], remote);
     execute(
         &mut db,

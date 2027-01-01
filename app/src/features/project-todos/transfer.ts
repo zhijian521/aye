@@ -1,5 +1,5 @@
 import { ref, shallowRef } from 'vue'
-import { AccountHttpError } from '../../contracts/account-service'
+import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
 import { t } from '../../localization'
 import type { Workspace, Space } from '../../shared/workspace'
 
@@ -20,10 +20,13 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
     let timer: ReturnType<typeof setTimeout> | undefined
     let again = false
     let stopped = false
+    let networkBackoff = false
+    let onlineDuringRun = false
     function reset() {
         generation++
         clearTimeout(timer)
         retry = 0
+        networkBackoff = onlineDuringRun = false
         again = stopped = busy.value = false
         failure.value = ''
         conflict.value = undefined
@@ -37,6 +40,15 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
             void run()
         }, delay)
     }
+    function reconnect() {
+        if (busy.value) {
+            // A failed request can settle just after the window receives the online event.
+            onlineDuringRun = true
+            return
+        }
+        if (networkBackoff) retry = 0
+        return run()
+    }
     async function run(manual = false) {
         if (busy.value) {
             again = true
@@ -49,6 +61,7 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
         if (stopped || (retry && timer) || !connect()) return
         let sending: string | undefined
         const epoch = generation
+        networkBackoff = onlineDuringRun = false
         busy.value = true
         clearTimeout(timer)
         timer = undefined
@@ -95,7 +108,6 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
                     return
                 }
                 if ('conflict' in item) {
-                    notify(item.operation, 'syncConflict')
                     conflict.value = { item, current: item.conflict }
                     failure.value = t('syncSettings.resolveFirst')
                     return
@@ -110,7 +122,8 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
                         { operation: item.operation, revision: item.revision, current: receipt.current },
                         space,
                     )
-                    if (valid()) notify(item.operation, 'syncConflict')
+                    if (!valid()) return
+                    notify(item.operation, 'syncConflict')
                     sending = undefined
                     continue
                 }
@@ -120,7 +133,8 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
                     { operation: item.operation, revision: item.revision, archiveId: receipt.archiveId },
                     space,
                 )
-                if (valid()) notify(item.operation, 'synced')
+                if (!valid()) return
+                notify(item.operation, 'synced')
                 sending = undefined
                 workspace.progress.value++
             }
@@ -131,8 +145,10 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
             const status = cause instanceof AccountHttpError ? cause.status : 0
             stopped = status >= 400 && status < 500 && status !== 429 && status !== 408
             if (sending) notify(sending, stopped ? 'rejected' : 'syncFailed')
-            again = false
-            if (!stopped) schedule(Math.min(300000, (status === 429 ? 60000 : 2000) * 2 ** Math.min(8, retry++)))
+            networkBackoff = cause instanceof AccountNetworkError
+            again = networkBackoff && onlineDuringRun
+            if (again) retry = 0
+            else if (!stopped) schedule(Math.min(300000, (status === 429 ? 60000 : 2000) * 2 ** Math.min(8, retry++)))
         } finally {
             if (epoch === generation) {
                 busy.value = false
@@ -143,5 +159,5 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
             }
         }
     }
-    return { receipts, busy, failure, lastSuccess, conflict, run, reset, schedule }
+    return { receipts, busy, failure, lastSuccess, conflict, run, reconnect, reset, schedule }
 }

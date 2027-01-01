@@ -139,8 +139,9 @@ const rules = [
     [/^app\/src\/features\/project-todos\/(?:TodoCardGrid|AgendaSectionIcon)\.vue$/, ['web:todo-agenda']],
     [/^app\/src\/features\/project-todos\/TaskAgenda\.vue$/, ['web:todo-agenda', 'web:home-tasks']],
     [
-        /^app\/src\/features\/project-todos\/transfer\.ts$/,
+        /^app\/src\/features\/project-todos\/(?:transfer|project-todos-sync)\.ts$/,
         [
+            'logic:todos',
             'web:agent.assistant',
             'web:todos',
             'web:calendar',

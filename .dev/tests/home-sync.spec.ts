@@ -6,6 +6,7 @@ import { applyNoteEdit, installNoteReads } from './fixtures/desktop-notes'
 import { addBookmark, bookmarks, home, navigation, signIn } from './fixtures/home'
 
 import type { Bookmark, BookmarkChange } from '../../app/src/contracts/bookmarks'
+import type { Outgoing } from '../../app/src/contracts/todo-exchange'
 
 test(
     'desktop sign-out keeps synced data editable offline and only the original account can resume uploads',
@@ -16,6 +17,7 @@ test(
             '@home-tasks',
             '@home-notes',
             '@todos',
+            '@todos.sync',
             '@notes',
             '@bookmarks',
             '@habits',
@@ -41,6 +43,9 @@ test(
         }
         const task = { id: randomUUID(), title: '同步待办', description: '', dueDate: '2020-01-01', completed: false }
         const project = { id: randomUUID(), title: '工作', archived: false, tasks: [task] }
+        let taskRevision = 1
+        let pendingTask: Outgoing | undefined
+        const uploads: [string, Outgoing][] = []
         const habit = {
             type: 'goal',
             habitId: randomUUID(),
@@ -80,6 +85,8 @@ test(
                 req: {
                     op: string
                     operation: string
+                    command: Outgoing['body']['command']
+                    revision: number
                     mode: string
                     origin: string
                     user: string
@@ -92,6 +99,7 @@ test(
                         username: string
                         changes: BookmarkChange[]
                         inspect?: boolean
+                        send?: Outgoing
                         markdown: string
                         entries: (typeof note)[]
                         ids: string[]
@@ -133,6 +141,10 @@ test(
                     if (req.operation === 'readNoteBody') return ok({ markdown })
                     if (req.operation === 'readHabitChanges')
                         return ok({ status: 'ready', revision: 1, reset: true, nextOffset: null, changes: [habit] })
+                    if (req.operation === 'exchangeTodos' && req.body.send) {
+                        uploads.push([selected, req.body.send])
+                        return ok({ status: 'saved', operation: req.body.send.operation })
+                    }
                     if (req.operation === 'exchangeTodos' && req.body.inspect && delayTotals) {
                         return new Promise((resolve) => {
                             releaseTotals = () => resolve(ok({ version: 1, tasks: 99, archives: 0, historyBytes: 0 }))
@@ -169,7 +181,27 @@ test(
                     return req.version + 1
                 }
                 const active = selected === 'alice' && downloaded
-                if (req.op === 'board') return { revision: Number(active), projects: active ? [project] : [] }
+                if (req.op === 'board')
+                    return { revision: active ? taskRevision : 0, projects: active ? [project] : [] }
+                if (active && req.op === 'save' && req.command.type === 'task.edit') {
+                    pendingTask = {
+                        operation: req.operation,
+                        revision: ++taskRevision,
+                        body: { command: req.command, base: { ...task } },
+                    }
+                    task.title = String(req.command.title)
+                    return true
+                }
+                if (active && req.op === 'queue') return pendingTask ?? null
+                if (
+                    active &&
+                    req.op === 'ack' &&
+                    req.operation === pendingTask?.operation &&
+                    req.revision === pendingTask.revision
+                ) {
+                    pendingTask = undefined
+                    return true
+                }
                 if (req.op === 'spaces') {
                     const stats = {
                         choices: [],
@@ -297,6 +329,18 @@ test(
         await expect(recent).toBeVisible()
         await expect(link('同步书签')).toBeVisible()
         await expect(link('访客书签')).toBeHidden()
+        await navigation(page).getByRole('button', { name: '待办清单' }).press('Enter')
+        await page.locator('.agenda-title').filter({ hasText: task.title }).press('Enter')
+        const title = page.getByRole('dialog', { name: '修改待办' }).getByLabel('任务标题')
+        await title.fill('离线改名')
+        await title.press('Control+Enter')
+        await expect(title).toBeHidden()
+        const saved = pendingTask
+        expect(saved).toMatchObject({
+            body: { command: { id: task.id, title: '离线改名' }, base: { title: '同步待办' } },
+        })
+        await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
+        const edited = home(page).getByRole('checkbox', { name: '离线改名' })
         await addBookmark(page, '退出后新增')
         await home(page).getByRole('button', { name: '修改快捷入口' }).press('Enter')
         const shortcutEditor = page.getByRole('dialog', { name: '修改快捷入口' })
@@ -305,7 +349,7 @@ test(
         await expect(shortcutEditor).toBeHidden()
         await page.reload()
         await page.evaluate(() => window.dispatchEvent(new Event('online')))
-        await expect(item).toBeVisible()
+        await expect(edited).toBeVisible()
         await expect(link('退出后新增')).toBeVisible()
         await expect(shortcuts).toHaveText(['新增文档', '新增待办', '新增闹钟'])
         await expect(pin).toBeVisible()
@@ -327,14 +371,19 @@ test(
         await expect.poll(() => objects.get('bob/notes')?.data).toMatchObject({ library: { entries: [] } })
         await expect(link('访客书签')).toBeHidden()
         await expect(link('退出后新增')).toBeHidden()
-        await expect(item).toBeHidden()
+        await expect(edited).toBeHidden()
         await expect(recent).toBeHidden()
         await signOut('bob')
         expect(calls.slice(offline)).not.toContain('updateBookmarks')
         expect(calls.slice(offline)).not.toContain('storeNoteBody')
         expect(calls.slice(offline)).not.toContain('updateNotesCatalog')
         expect(calls.slice(offline)).not.toContain('updateHomeShortcuts')
+        expect(uploads).toEqual([])
+        expect(pendingTask).toEqual(saved)
         await signIn(page, 'alice')
+        await expect.poll(() => pendingTask).toBeUndefined()
+        expect(uploads).toEqual([['alice', saved]])
+        await expect(edited).toBeVisible()
         await expect.poll(() => revision).toBe(2)
         await expect(pin).toBeVisible()
         expect(markdown).toBe(changed)
@@ -495,6 +544,78 @@ function installDesktopWorkspace(origin: string) {
         },
     })
 }
+
+test(
+    'a restored todo conflict fills the merge title and polling preserves edits until the operation changes',
+    { tag: ['@todos.sync', '@account.sync', '@todos'] },
+    async ({ page }) => {
+        const origin = 'https://workspace.example.test'
+        let reads = 0
+        let operation = randomUUID()
+        let title = '本机标题'
+        await page.exposeFunction('testWorkspace', (command: string, request: { op: string; operation: string }) => {
+            if (command === 'request_aye_account') {
+                const login = {
+                    user: { id: 'alice', username: 'alice', nickname: 'Alice', role: 'member' },
+                    token: 'a'.repeat(43),
+                }
+                return { status: 200, data: request.operation === 'login' ? login : {} }
+            }
+            if (request.op === 'select')
+                return {
+                    id: 'alice',
+                    lease: 'alice',
+                    owner: JSON.stringify([origin, 'alice']),
+                    settings: {
+                        todos: true,
+                        notes: false,
+                        bookmarks: false,
+                        habits: false,
+                        reminders: false,
+                        fantasy: false,
+                    },
+                }
+            if (request.op === 'board') return { revision: 4, projects: [] }
+            if (request.op === 'spaces')
+                return {
+                    choices: [],
+                    backups: [],
+                    modules: [],
+                    bytes: 0,
+                    tasks: 0,
+                    archives: 0,
+                    pending: 1,
+                    downloaded: 0,
+                }
+            if (request.op === 'queue') {
+                reads++
+                return {
+                    operation,
+                    revision: 4,
+                    body: { command: { type: 'task.edit', title }, base: { title: '初稿' } },
+                    conflict: { title: '云端标题' },
+                }
+            }
+            return null
+        })
+        await page.addInitScript(installDesktopWorkspace, origin)
+        await page.goto('/')
+        await signIn(page, 'alice')
+        await expect.poll(() => reads).toBeGreaterThan(0)
+        await page.getByRole('button', { name: '我的账号：alice' }).press('Enter')
+        const field = page.getByLabel('合并后的标题')
+        await expect(field).toHaveValue(title)
+        await field.fill('手动合并')
+        const before = reads
+        await page.evaluate(() => window.dispatchEvent(new Event('online')))
+        await expect.poll(() => reads).toBeGreaterThan(before)
+        await expect(field).toHaveValue('手动合并')
+        operation = randomUUID()
+        title = '另一个冲突'
+        await page.evaluate(() => window.dispatchEvent(new Event('online')))
+        await expect(field).toHaveValue(title)
+    },
+)
 
 test(
     'workbench resume ignores the previous download and unchanged bookmarks do not rewrite the local copy',

@@ -253,24 +253,51 @@ fn next(db: &Connection, space: &str) -> Result<Value> {
     let mut q=db.prepare("SELECT p.operation,p.body,p.revision,c.remote FROM pending p LEFT JOIN conflicts c USING(space,operation) WHERE p.space=? ORDER BY p.seq")?;
     let mut rows = q.query([space])?;
     let mut blocked = std::collections::HashSet::new();
+    let mut structural = std::collections::HashSet::new();
     let mut first = Value::Null;
     while let Some(row) = rows.next()? {
         let body = decode(&row.get::<_, String>(1)?)?;
         let cmd = &body["command"];
-        let keys: Vec<_> = ["id", "projectId", "archiveId", "destinationProjectId"]
-            .iter()
-            .filter_map(|k| cmd[*k].as_str())
-            .collect();
-        let mut item = json!({"operation":row.get::<_,String>(0)?,"body":body,"revision":row.get::<_,i64>(2)?});
+        let keys = ["id", "projectId", "archiveId", "destinationProjectId"]
+            .into_iter()
+            .filter_map(|k| cmd[k].as_str());
+        // Only in-place edits and completion depend solely on one task. A blocked
+        // move, reorder or project change fences both sides for all later writes.
+        let single = match (
+            cmd["type"].as_str(),
+            cmd["id"].as_str(),
+            cmd["projectId"].as_str(),
+        ) {
+            (Some("task.edit" | "task.complete"), Some(id), Some(project))
+                if cmd
+                    .get("destinationProjectId")
+                    .is_none_or(|to| to == project) =>
+            {
+                Some((id, project))
+            }
+            _ => None,
+        };
+        let waiting = match single {
+            Some((id, project)) => blocked.contains(id) || structural.contains(project),
+            None => keys.clone().any(|key| blocked.contains(key)),
+        };
+        let item = || -> Result<Value> {
+            Ok(
+                json!({"operation":row.get::<_,String>(0)?,"body":body,"revision":row.get::<_,i64>(2)?}),
+            )
+        };
         if let Some(remote) = row.get::<_, Option<String>>(3)? {
             if first.is_null() {
-                item["conflict"] = decode(&remote)?;
-                first = item;
+                first = item()?;
+                first["conflict"] = decode(&remote)?;
             }
-        } else if !keys.iter().any(|key| blocked.contains(*key)) {
-            return Ok(item);
+        } else if !waiting {
+            return item();
         }
-        blocked.extend(keys.into_iter().map(str::to_owned));
+        if single.is_none() {
+            structural.extend(keys.clone().map(str::to_owned));
+        }
+        blocked.extend(keys.map(str::to_owned));
     }
     Ok(first)
 }

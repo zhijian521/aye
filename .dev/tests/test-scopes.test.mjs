@@ -505,6 +505,10 @@ test('expands shared task and note data to the consumers and both sides of the A
     const transfer = selectChecks(['app/src/contracts/todo-exchange.ts'])
     assert.equal(transfer.server, true)
     assert.deepEqual(transfer.web, ['calendar', 'home-tasks', 'todos'])
+    for (const file of ['transfer', 'project-todos-sync']) {
+        const sync = selectChecks(['app/src/features/project-todos/' + file + '.ts'])
+        assert.ok(sync.logic.includes('todos') && sync.web.includes('account') && sync.windows && sync.server)
+    }
     const agenda = selectChecks(['app/src/features/project-todos/TaskAgenda.vue'])
     assert.deepEqual(agenda.web, ['home-tasks', 'todo-agenda'])
     assert.equal(agenda.source, true)

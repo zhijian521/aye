@@ -364,11 +364,12 @@ export function createProjectTodosSync(
         }
     }
 
-    async function poll() {
+    async function poll(reconnected = false) {
         if (desktopBoard) {
             try {
                 await desktopBoard.checkDate()
-                await transfer?.run()
+                if (reconnected) await transfer?.reconnect()
+                else await transfer?.run()
             } catch (error) {
                 if (workspace) workspace.problem.value = errorMessage(error)
             }

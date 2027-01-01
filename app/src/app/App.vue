@@ -635,7 +635,7 @@ function handleDesktopShortcut(event: KeyboardEvent) {
 useWindowRefresh(desktop, (reason) => {
     const foreground = reason !== 'background'
     // The desktop board also checks the date for local backups and automatic archiving.
-    if (foreground || workspace) void projectSync.poll()
+    if (foreground || workspace) void projectSync.poll(reason === 'online')
     if (foreground || habitSync.session.value) void habitSync.refresh()
     void pollBookmarks(!foreground)
     if (reason === 'resume' || reason === 'online') refreshNotes()

@@ -93,7 +93,7 @@ export const moduleCatalog = [
     files: ['habits'], consumers: ['notes', 'calendar', 'reminders', 'server.api', 'agent.assistant'],
   }),
   habits('habits.sync', '习惯存储与同步', [
-    'habit-delta.ts', 'habit-merge.ts', 'habit-sync.ts', 'local-habits.ts',
+    'habit-delta.ts', 'habit-merge.ts', 'habit-sync.ts', 'local-habits.ts', '/.dev/tests/fixtures/desktop-habits.ts',
   ], '检查打卡增量、离线冲突、跨设备同步和退出后编辑。', {
     level: 4, files: ['habit-contract'], checks: ['web:habits'], consumers: ['account.sync'],
   }),

@@ -7,12 +7,14 @@ import type { HabitDeltaBoard } from './habit-delta'
 import { mergeHabits, sameHabits } from './habit-merge'
 import { samePlan, validPlan, validReflection } from './habit-plan'
 import { habitPeriods, habitUnits } from './habits'
-import type { Habit, HabitGoal } from './habits'
+import type { Habit, HabitGoal, HabitRecord } from './habits'
 
 const key = 'habits-v1'
-interface HabitCopy {
+interface HabitView {
     version: number
     habits: Habit[]
+}
+interface HabitCopy extends HabitView {
     baseline?: Habit[]
     cloudRevision?: number
     cloudPositions?: Record<string, number>
@@ -40,8 +42,22 @@ export function createHabitStorage(workspace?: Workspace) {
     return function withHabits<T>(
         owner: string | undefined,
         mode: 'readonly' | 'readwrite',
-        use: (copy: HabitCopy, save: () => void) => T,
+        use: (copy: HabitCopy, save: (record?: HabitRecord) => void) => T,
+        checkIn?: HabitView & { id: string },
     ) {
+        if (storage && checkIn) {
+            return storage.editPart<{ version: number; habits?: Habit[] }, T>(
+                { part: 'checkIn', knownVersion: checkIn.version },
+                (data) => data,
+                ({ version, habits }, edit, space) => {
+                    if ((space.owner ?? undefined) !== owner) throw new Error(t('todos.sessionChanged'))
+                    if (!habits && version !== checkIn.version) throw new Error(t('habits.concurrentUpdate'))
+                    return use({ version, habits: habits ?? checkIn.habits }, (record) =>
+                        edit({ type: 'record', id: checkIn.id, record }),
+                    )
+                },
+            )
+        }
         if (storage)
             return storage((copy, save, space) => {
                 if ((space.owner ?? undefined) !== owner) throw new Error(t('todos.sessionChanged'))
@@ -160,11 +176,17 @@ export function changeHabit(
     change: HabitChange,
     owner: string | undefined,
     allowed: () => boolean,
+    view: HabitView,
 ) {
-    return withHabits<{ habits: Habit[]; version: number; conflict?: string }>(owner, 'readwrite', (copy, save) => {
+    const checkIn = change.type === 'record' && view.version >= 0 ? { ...view, id: change.id } : undefined
+    function apply(
+        copy: HabitCopy,
+        save: (record?: HabitRecord) => void,
+    ): HabitView & { saved?: boolean; conflict?: string } {
         if (!allowed()) throw new Error(t('habits.accountChanged'))
-        // IndexedDB preserves object aliases. Never mutate the last shared baseline.
-        const habits = structuredClone(copy.habits)
+        // The visible list and IndexedDB sync baseline may share objects. Replace only the changed ones.
+        const habits = copy.habits.slice()
+        let record: HabitRecord | undefined
         if (change.type === 'create') {
             const goal = { ...change.goal, title: change.goal.title.trim() }
             validateGoal(goal)
@@ -178,7 +200,8 @@ export function changeHabit(
             habits.splice(index, 1)
             if (owner) (copy.deletedIds ??= []).push(change.id)
         } else {
-            const existing = habits.find((habit) => habit.id === change.id)
+            const index = habits.findIndex((habit) => habit.id === change.id)
+            const existing = habits[index]
             if (!existing) throw new Error(t('habits.notFound'))
             if (change.type === 'edit') {
                 const { baseline } = change
@@ -197,7 +220,9 @@ export function changeHabit(
                     merged.plan = structuredClone(goal.plan)
                 }
                 validateGoal(merged)
-                Object.assign(existing, merged)
+                if (changed.every((key) => merged[key] === existing[key]) && samePlan(existing.plan, merged.plan))
+                    return { habits, version: copy.version }
+                habits[index] = merged
             } else if (change.type === 'record') {
                 if (existing.paused || existing.plan?.archived) throw new Error(t('habits.pausedRecord'))
                 if (
@@ -214,25 +239,37 @@ export function changeHabit(
                 if (activity !== undefined && !existing.plan.activities?.includes(activity))
                     throw new Error(t('habits.conflictingEdit'))
                 const recordId = change.recordId ?? createProjectTodoId()
-                if (existing.records.some((record) => record.id === recordId)) return { habits, version: copy.version }
-                existing.records.unshift({
+                const previous = existing.records.find((item) => item.id === recordId)
+                if (previous) {
+                    if (
+                        previous.amount !== change.amount ||
+                        (change.date && previous.date !== change.date) ||
+                        previous.activity !== (activity || undefined) ||
+                        previous.reflection !== (reflection || undefined)
+                    )
+                        return { habits, version: copy.version, conflict: t('habits.conflictingEdit') }
+                    return { habits, version: copy.version }
+                }
+                record = {
                     id: recordId,
                     date: change.date ?? localDate(),
                     amount: change.amount,
                     ...(activity ? { activity } : {}),
                     ...(reflection ? { reflection } : {}),
-                })
+                }
+                habits[index] = { ...existing, records: [record, ...existing.records] }
             } else {
                 if (!existing.records.some((record) => record.id === change.recordId))
                     return { habits, version: copy.version }
                 if (owner && copy.pendingWriteRevision !== undefined)
                     (copy.removedCheckIns ??= []).push(`${change.id}/${change.recordId}`)
-                existing.records = existing.records.filter((record) => record.id !== change.recordId)
+                habits[index] = { ...existing, records: existing.records.filter((item) => item.id !== change.recordId) }
             }
         }
         copy.habits = habits
         copy.version++
-        save()
-        return { habits, version: copy.version }
-    })
+        save(record)
+        return { habits, version: copy.version, saved: true }
+    }
+    return withHabits(owner, 'readwrite', apply, checkIn)
 }

@@ -197,7 +197,7 @@
 ## habits.sync · 习惯存储与同步
 
 - [docs/modules/habits.md](habits.md)
-- 入口 · [app/src/features/project-todos/habits/habit-delta.ts](../../app/src/features/project-todos/habits/habit-delta.ts) · [app/src/features/project-todos/habits/habit-merge.ts](../../app/src/features/project-todos/habits/habit-merge.ts) · [app/src/features/project-todos/habits/habit-sync.ts](../../app/src/features/project-todos/habits/habit-sync.ts) · [app/src/features/project-todos/habits/local-habits.ts](../../app/src/features/project-todos/habits/local-habits.ts)
+- 入口 · [app/src/features/project-todos/habits/habit-delta.ts](../../app/src/features/project-todos/habits/habit-delta.ts) · [app/src/features/project-todos/habits/habit-merge.ts](../../app/src/features/project-todos/habits/habit-merge.ts) · [app/src/features/project-todos/habits/habit-sync.ts](../../app/src/features/project-todos/habits/habit-sync.ts) · [app/src/features/project-todos/habits/local-habits.ts](../../app/src/features/project-todos/habits/local-habits.ts) · [.dev/tests/fixtures/desktop-habits.ts](../../.dev/tests/fixtures/desktop-habits.ts)
 - 快测 · [.dev/tests/habit-contract.spec.ts](../../.dev/tests/habit-contract.spec.ts) · `@habits.sync`
 - 逻辑快测 · `npm run test:logic -- habits.sync`（只运行 `@logic` 用例，不启动浏览器）
 - 指定模块验证 · `web:habits`、`logic:habits.sync`

@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { effectScope, ref } from 'vue'
 import { minimumViewport } from './fixtures/desktop-viewport'
 import { applyNoteEdit, installNoteReads } from './fixtures/desktop-notes'
+import { installHabitEdits } from './fixtures/desktop-habits'
 import { addBookmark, bookmarks, home, navigation, signIn } from './fixtures/home'
 
 import type { Bookmark, BookmarkChange } from '../../app/src/contracts/bookmarks'
@@ -176,7 +177,8 @@ test(
                 if (req.op === 'readObject') return objects.get(key) ?? null
                 if (req.op === 'writeObject') {
                     const previous = objects.get(key)
-                    const data = req.edit ? applyNoteEdit(previous?.data, req.edit) : req.data
+                    const apply = req.kind === 'habits' ? installHabitEdits() : applyNoteEdit
+                    const data = req.edit ? apply(previous?.data, req.edit) : req.data
                     objects.set(key, { version: req.version + 1, data })
                     return req.version + 1
                 }
@@ -444,6 +446,75 @@ test(
         await rail.getByRole('button', { name: '工作台', exact: true }).press('Enter')
         await expect(link('访客书签')).toBeVisible()
         await expect(link('退出后新增')).toBeHidden()
+    },
+)
+
+test(
+    'bookmark moves publish one committed order, skip unchanged targets and keep the latest pending queue',
+    { tag: ['@logic', '@bookmarks', '@bookmarks.sync'] },
+    async () => {
+        const { createWorkspace } = await import('../../app/src/shared/workspace')
+        const { useBookmarks } = await import('../../app/src/features/workbench/use-bookmarks')
+        const scope = effectScope()
+        const items = ['a', 'b', 'c'].map((id) => ({ id, title: id, url: 'https://example.org/' + id }))
+        let stored = { bookmarks: items, pending: [] as BookmarkChange[] }
+        const calls: unknown[] = []
+        let version = 1
+        let beforeSave: (() => void) | undefined
+        const workspace = createWorkspace(async <T>(req: Record<string, unknown>) => {
+            if (req.op === 'select') return { id: 'alice', owner: 'alice', lease: '1', settings: {} } as T
+            calls.push(req.op)
+            if (req.op === 'readObject') return { data: structuredClone(stored), version } as T
+            const hook = beforeSave
+            beforeSave = undefined
+            hook?.()
+            if (req.version !== version) throw { code: 'conflict' }
+            stored = structuredClone(req.data) as typeof stored
+            return ++version as T
+        })
+        await workspace.select('resume')
+        const list = scope.run(() =>
+            useBookmarks(
+                ref(),
+                ref('alice'),
+                () => {
+                    throw new Error('offline')
+                },
+                workspace,
+            ),
+        )!
+        const order = () => list.items.value.map((item) => item.id).join('')
+        const move = (id: string, beforeId: string | null) => list.edit({ type: 'move', id, beforeId })
+        try {
+            await expect.poll(order).toBe('abc')
+            calls.length = 0
+            await move('a', null)
+            expect(calls).toEqual(['readObject', 'writeObject'])
+            expect(order()).toBe('bca')
+            const published = list.items.value
+            for (const target of [null, 'a', 'missing']) await move('a', target)
+            await move('b', 'c')
+            expect(list.items.value).toBe(published)
+            expect(stored.pending).toHaveLength(1)
+            expect(version).toBe(2)
+            beforeSave = () => {
+                throw new Error('full')
+            }
+            await expect(move('a', 'b')).rejects.toThrow('full')
+            expect(order()).toBe('bca')
+            beforeSave = () => {
+                stored.pending.push({ type: 'move', id: 'a', beforeId: 'b' })
+                version++
+            }
+            await move('a', 'b')
+            expect(version).toBe(3)
+            expect(order()).toBe('abc')
+            await Promise.all([move('c', 'a'), move('b', 'a')])
+            expect(order()).toBe('cba')
+            expect(stored.pending).toHaveLength(4)
+        } finally {
+            scope.stop()
+        }
     },
 )
 

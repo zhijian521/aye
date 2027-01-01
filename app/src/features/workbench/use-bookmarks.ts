@@ -36,6 +36,12 @@ function sameBookmarks(left: Bookmark[], right: Bookmark[]) {
 }
 
 const changeId = (change: BookmarkChange) => (change.type === 'add' ? change.bookmark.id : change.id)
+function moveDestination(list: Bookmark[], index: number, beforeId: string | null) {
+    const target = beforeId === null ? list.length : list.findIndex((item) => item.id === beforeId)
+    if (index < 0 || target === index || target === index + 1) return -1
+    return target > index ? target - 1 : target
+}
+
 function applyChanges(bookmarks: Bookmark[], changes: BookmarkChange[]) {
     if (!changes.length) return bookmarks
     const list = bookmarks.slice()
@@ -46,14 +52,11 @@ function applyChanges(bookmarks: Bookmark[], changes: BookmarkChange[]) {
         } else if (index >= 0) {
             if (change.type === 'remove') list.splice(index, 1)
             if (change.type === 'edit') list[index] = { ...list[index], title: change.title, url: change.url }
-            if (change.type === 'move' && change.id !== change.beforeId) {
-                const target =
-                    change.beforeId === null
-                        ? list.length
-                        : list.findIndex((bookmark) => bookmark.id === change.beforeId)
+            if (change.type === 'move') {
+                const target = moveDestination(list, index, change.beforeId)
                 if (target >= 0) {
                     const [moved] = list.splice(index, 1)
-                    list.splice(target > index ? target - 1 : target, 0, moved)
+                    list.splice(target, 0, moved)
                 }
             }
         }
@@ -114,15 +117,15 @@ export function useBookmarks(
         { importGuest = false, isCurrent }: { importGuest?: boolean; isCurrent?: () => boolean } = {},
     ) {
         if (storage) {
-            const changed = await storage((cache, save, space) => {
+            const result = await storage((cache, save, space) => {
                 if ((space.owner ?? guest) !== owner || (isCurrent && !isCurrent()))
                     throw new Error(t('todos.sessionChanged'))
                 const next = update(cache)
                 if (next !== cache) save(next)
-                return next !== cache
+                return { cache: next, changed: next !== cache }
             })
-            if (changed && active) channel?.postMessage(owner)
-            return
+            if (result.changed && active) channel?.postMessage(owner)
+            return result
         }
         const tx = (await open()).transaction('lists', 'readwrite')
         const guestCache = importGuest ? await tx.store.get(guest) : undefined
@@ -154,18 +157,21 @@ export function useBookmarks(
         await tx.done
         if (active && cache !== original) channel?.postMessage(guest)
         if (active && next !== original) channel?.postMessage(owner)
+        return { cache: next, changed: next !== original }
+    }
+
+    function publish(cache: BookmarkCache) {
+        const visible = applyChanges(cache.bookmarks, [...(cache.conflicts ?? []), ...cache.pending])
+        if (!sameBookmarks(items.value, visible)) items.value = visible
+        conflicts.value = cache.conflicts?.length ?? 0
+        loading.value = false
     }
 
     async function read() {
         const id = ++readId
         const owner = listKey.value
         const cache = (await loadList(owner)) ?? empty
-        if (active && id === readId && owner === listKey.value) {
-            const visible = applyChanges(cache.bookmarks, [...(cache.conflicts ?? []), ...cache.pending])
-            if (!sameBookmarks(items.value, visible)) items.value = visible
-            conflicts.value = cache.conflicts?.length ?? 0
-            loading.value = false
-        }
+        if (active && id === readId && owner === listKey.value) publish(cache)
         return cache
     }
 
@@ -294,11 +300,18 @@ export function useBookmarks(
     async function editList(changes: BookmarkChange[], importing = false, isCurrent?: () => boolean) {
         const owner = listKey.value
         if (loading.value || !active) throw new Error(t('home.bookmarkWait'))
+        const space = workspace?.current.value
+        const id = readId
         let added = 0
-        await changeCache(owner, (cache) => {
+        const result = await changeCache(owner, (cache) => {
             if (isCurrent && !isCurrent()) throw new Error(t('todos.sessionChanged'))
             added = 0
             const bookmarks = applyChanges(cache.bookmarks, [...(cache.conflicts ?? []), ...cache.pending])
+            const move = changes[0]
+            if (changes.length === 1 && move.type === 'move') {
+                const index = bookmarks.findIndex((item) => item.id === move.id)
+                if (moveDestination(bookmarks, index, move.beforeId) < 0) return cache
+            }
             const urls = new Set(importing ? bookmarks.map(bookmarkKey) : [])
             const accepted = changes.filter((change) => {
                 if (change.type !== 'add') return true
@@ -334,10 +347,15 @@ export function useBookmarks(
             }
             return { ...cache, conflicts: staged, pending }
         })
-        if (!active || owner !== listKey.value) return added
-        await read()
+        if (!result || !active || owner !== listKey.value || space !== workspace?.current.value) return added
+        // A concurrent read or another window may have overtaken this transaction.
+        if (id === readId) {
+            ++readId
+            publish(result.cache)
+        } else await read()
+        if (!result.changed || !active || space !== workspace?.current.value) return added
         const signedIn = session.value
-        if (!signedIn || signedIn.owner !== owner || (importing && !added)) return added
+        if (!signedIn || signedIn.owner !== owner) return added
         const inFlight = pendingSync?.session === signedIn ? pendingSync.work : undefined
         void Promise.resolve(inFlight).then(() => {
             if (active && signedIn === session.value) return refresh()

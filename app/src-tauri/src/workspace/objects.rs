@@ -109,6 +109,45 @@ fn validate_habits(data: &Value) -> Result<()> {
     Ok(())
 }
 
+fn record_habit(data: &mut Value, edit: &Value) -> Result<()> {
+    let id = text(&edit["id"])?;
+    let record = &edit["record"];
+    if edit.as_object().is_none_or(|fields| fields.len() != 3)
+        || record.as_object().is_none_or(|fields| {
+            fields.keys().any(|key| {
+                !matches!(
+                    key.as_str(),
+                    "id" | "date" | "amount" | "activity" | "reflection"
+                )
+            })
+        })
+    {
+        return Err(Error::Invalid);
+    }
+    let version = number(&data["version"])?;
+    let goal = data["habits"]
+        .as_array_mut()
+        .and_then(|items| items.iter_mut().find(|item| item["id"] == id))
+        .ok_or(Error::Invalid)?;
+    if goal["paused"] != false
+        || goal["plan"]["archived"] != false
+        || record.get("activity").is_some_and(|name| {
+            !goal["plan"]["activities"]
+                .as_array()
+                .is_some_and(|names| names.contains(name))
+        })
+    {
+        return Err(Error::Invalid);
+    }
+    // The full validation below also checks duplicate IDs, amounts and dates.
+    goal["records"]
+        .as_array_mut()
+        .ok_or(Error::Invalid)?
+        .insert(0, record.clone());
+    data["version"] = json!(version + 1);
+    Ok(())
+}
+
 fn validate_link(item: &Value) -> Result<()> {
     title(item, 160)?;
     let url = text(&item["url"])?;
@@ -483,6 +522,7 @@ fn edit_note(data: &mut Value, edit: &Value) -> Result<()> {
 
 enum ObjectRead<'a> {
     Full,
+    CheckIn(i64),
     Library,
     Bodies(&'a [Value]),
     Protection(&'a [Value]),
@@ -493,6 +533,17 @@ enum ObjectRead<'a> {
 
 impl<'a> ObjectRead<'a> {
     fn parse(req: &'a Value) -> Result<Self> {
+        if let Some(version) = req.get("knownVersion") {
+            if req["kind"] != "habits"
+                || req["part"] != "checkIn"
+                || ["hashes", "documentId", "draftId"]
+                    .iter()
+                    .any(|key| req.get(key).is_some())
+            {
+                return Err(Error::Invalid);
+            }
+            return Ok(Self::CheckIn(number(version)?));
+        }
         if !["part", "hashes", "documentId", "draftId"]
             .iter()
             .any(|key| req.get(key).is_some())
@@ -539,6 +590,18 @@ impl<'a> ObjectRead<'a> {
     fn read(self, raw: &str) -> Result<Value> {
         match self {
             Self::Full => decode(raw),
+            Self::CheckIn(known) => {
+                #[derive(serde::Deserialize)]
+                struct Revision {
+                    version: i64,
+                }
+                let Revision { version } = serde_json::from_str(raw).map_err(|_| Error::Invalid)?;
+                let mut view = json!({"version":version});
+                if version != known {
+                    view["habits"] = decode(raw)?["habits"].take();
+                }
+                Ok(view)
+            }
             Self::Library => {
                 // Serde skips the large bodies and drafts without allocating their strings.
                 #[derive(serde::Deserialize)]
@@ -651,9 +714,14 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     let version = number(&req["version"])?;
     let mut current;
     let data = if let Some(edit) = req.get("edit") {
-        if kind != "notes" || version == 0 || req.get("data").is_some() {
+        if version == 0 || req.get("data").is_some() {
             return Err(Error::Invalid);
         }
+        let apply = match (kind, text(&edit["type"])?) {
+            ("habits", "record") => record_habit,
+            ("notes", "draft" | "commit") => edit_note,
+            _ => return Err(Error::Invalid),
+        };
         let raw: String = db
             .query_row(
                 "SELECT data FROM objects WHERE space=? AND kind=? AND version=?",
@@ -663,7 +731,7 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
             .optional()?
             .ok_or(Error::Conflict)?;
         current = decode(&raw)?;
-        edit_note(&mut current, edit)?;
+        apply(&mut current, edit)?;
         &current
     } else {
         &req["data"]

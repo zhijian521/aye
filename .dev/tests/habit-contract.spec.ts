@@ -4,6 +4,7 @@ import { createWorkspace, moduleSession } from '../../app/src/shared/workspace'
 import { createHabitSync } from '../../app/src/features/project-todos/habits/habit-sync'
 import { weeklyTotals } from '../../app/src/features/project-todos/habits/habits'
 import { readFileSync } from 'node:fs'
+import { installHabitEdits } from './fixtures/desktop-habits'
 
 import type {
     Habit,
@@ -40,12 +41,24 @@ async function habitClient(read?: HabitDeltaApi['read'], receipt?: Promise<void>
     const { habits, positions, revision } = contract.base
     let stored = { habits, baseline: habits, cloudPositions: positions, cloudRevision: revision, version: 1 }
     const uploads: HabitCloudChange[][] = []
+    const apply = installHabitEdits()
+    const requests: Record<string, unknown>[] = []
+    let beforeWrite: (() => void) | undefined
     let writes = 0
     const workspace = createWorkspace(async <T>(request: Record<string, unknown>) => {
         if (request.op === 'select') return { id: 'reader', owner: 'reader', lease: '1', settings: {} } as T
-        if (request.op === 'readObject') return { data: structuredClone(stored), version: writes + 1 } as T
+        requests.push(request)
+        if (request.op === 'readObject') {
+            const { version, habits } = stored
+            const view = request.knownVersion === version ? { version } : { version, habits }
+            const data = request.part === 'checkIn' ? view : stored
+            return { data: structuredClone(data), version: writes + 1 } as T
+        }
         if (request.op !== 'writeObject' || request.version !== writes + 1) throw new Error('unexpected write')
-        stored = structuredClone(request.data) as typeof stored
+        const hook = beforeWrite
+        beforeWrite = undefined
+        hook?.()
+        stored = (request.edit ? apply(stored, request.edit) : structuredClone(request.data)) as typeof stored
         writes++
         return (writes + 1) as T
     })
@@ -66,7 +79,18 @@ async function habitClient(read?: HabitDeltaApi['read'], receipt?: Promise<void>
             workspace,
         ),
     )!
-    return { sync, settings, uploads, stop: () => scope.stop(), stored: () => stored, writes: () => writes }
+    return {
+        sync,
+        settings,
+        uploads,
+        requests,
+        stop: () => scope.stop(),
+        stored: () => stored,
+        writes: () => writes,
+        failNext(hook: () => void) {
+            beforeWrite = hook
+        },
+    }
 }
 
 function holdReply() {
@@ -111,6 +135,82 @@ const unchanged = {
     changes: [],
     nextOffset: null,
 }
+
+test(
+    'desktop check-ins submit one record and retry against the latest plan without mutating the baseline',
+    habitLogic,
+    async () => {
+        const client = await habitClient()
+        const command = { ...record, recordId: crypto.randomUUID(), reflection: '第一章' }
+        try {
+            const before = await client.sync.snapshot()
+            client.requests.length = 0
+            client.failNext(() => {
+                throw new Error('full')
+            })
+            await expect(client.sync.change(command)).rejects.toThrow('full')
+            expect(client.sync.habits.value).toEqual(before)
+            expect(client.sync.recorded.value).toBeUndefined()
+            expect(client.writes()).toBe(0)
+            client.failNext(() => {
+                const latest = client.stored()
+                latest.version++
+                latest.habits = latest.habits.map((item, index) => (index ? item : { ...item, title: '并发改名' }))
+                throw { code: 'conflict' }
+            })
+            await client.sync.change(command)
+            const { id, recordId, date, amount, reflection } = command
+            const edit = { type: 'record', id, record: { id: recordId, date, amount, reflection } }
+            expect(client.requests).toHaveLength(6)
+            for (const [index, request] of client.requests.entries()) {
+                if (index % 2 === 0)
+                    expect(request).toMatchObject({ op: 'readObject', part: 'checkIn', knownVersion: 1 })
+                else {
+                    expect(request.edit).toEqual(edit)
+                    expect(request).not.toHaveProperty('data')
+                }
+            }
+            expect(client.sync.habits.value[0]).toMatchObject({
+                title: '并发改名',
+                records: [edit.record, ...before[0].records],
+            })
+            expect(client.stored().baseline).toEqual(contract.base.habits)
+            expect(client.writes()).toBe(1)
+            expect(client.sync.recorded.value).toEqual({ id })
+        } finally {
+            client.stop()
+        }
+    },
+)
+
+test(
+    'duplicate check-ins and unchanged edits do not signal a new record, write or start a sync',
+    habitLogic,
+    async () => {
+        let downloads = 0
+        const client = await habitClient(async () => {
+            downloads++
+            return unchanged
+        })
+        try {
+            await client.sync.refresh()
+            const goal = contract.base.habits[0]
+            const previous = goal.records[0]
+            const command = { ...record, recordId: previous.id, date: previous.date, amount: previous.amount }
+            client.stored().version++
+            await client.sync.change(command)
+            expect(client.sync.recorded.value).toBeUndefined()
+            expect((await client.sync.change({ ...command, amount: 1 })).conflict).toBeTruthy()
+            await client.sync.change({ type: 'edit', id: goal.id, goal, baseline: goal })
+            await client.sync.change({ type: 'remove-record', id: goal.id, recordId: crypto.randomUUID() })
+            await new Promise<void>((done) => setImmediate(done))
+            expect([downloads, client.writes(), client.uploads.length]).toEqual([1, 0, 0])
+            expect(client.sync.dirty.value).toBe(false)
+        } finally {
+            client.stop()
+        }
+    },
+)
 
 test('habit sync resumes with a fresh download even when the login object is unchanged', habitLogic, async () => {
     const gate = holdReply()

@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { compactViewport, minimumViewport } from './fixtures/desktop-viewport'
 import { installNoteReads } from './fixtures/desktop-notes'
+import { installHabitEdits } from './fixtures/desktop-habits'
 import type { Locator, Page } from '@playwright/test'
 
 import type { ExtensionAction, ExtensionEntry } from '../../app/src/contracts/agent-extensions'
@@ -4915,6 +4916,7 @@ async function selectWorkbenchMode(page: Page, permission: Locator, mode: 'read'
 
 async function openWorkbenchTools(page: Page) {
     await page.addInitScript(installNoteReads)
+    await page.addInitScript(installHabitEdits)
     await page.addInitScript(() => {
         let board: ProjectBoard = { revision: 0, projects: [] }
         const modules = new Map<string, { version: number; data: unknown }>()
@@ -4940,8 +4942,9 @@ async function openWorkbenchTools(page: Page) {
             get habits() {
                 return modules.get('habits')?.data
             },
-            seedHabits(data: unknown) {
-                modules.set('habits', { version: 1, data })
+            seedHabits(data: object) {
+                const version = (modules.get('habits')?.version ?? 0) + 1
+                modules.set('habits', { version, data: { ...data, version } })
             },
             get notes() {
                 return modules.get('notes')?.data
@@ -4957,6 +4960,7 @@ async function openWorkbenchTools(page: Page) {
                 expected: number
                 version: number
                 data: unknown
+                edit?: unknown
             }) => {
                 if (q.op === 'select') return { id: 'guest', lease: 'fixture', owner: null, settings: {} }
                 if (q.op === 'board') return structuredClone(board)
@@ -4992,7 +4996,11 @@ async function openWorkbenchTools(page: Page) {
                         fixture.failModule = ''
                         throw 'full'
                     }
-                    modules.set(q.kind, { version: q.version + 1, data: structuredClone(q.data) })
+                    const data =
+                        q.kind === 'habits' && q.edit
+                            ? Reflect.get(window, 'applyTestCheckIn')(modules.get(q.kind)?.data, q.edit)
+                            : structuredClone(q.data)
+                    modules.set(q.kind, { version: q.version + 1, data })
                     if (fixture.loseReceipt === q.kind && q.version > 0) {
                         fixture.loseReceipt = ''
                         throw 'busy'

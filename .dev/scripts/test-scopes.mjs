@@ -427,6 +427,10 @@ const rules = [
     ],
     [/^\.dev\/tests\/fixtures\/project-board\.ts$/, ['web:todos']],
     [
+        /^\.dev\/tests\/fixtures\/desktop-habits\.ts$/,
+        ['logic:habits.sync', 'web:habits', 'web:agent.assistant', 'web:account.sync'],
+    ],
+    [
         /^\.dev\/tests\/fixtures\/desktop-notes\.ts$/,
         ['logic:notes.sync', 'web:notes.sync', 'web:agent.assistant', 'web:account.sync'],
     ],

@@ -579,6 +579,87 @@ fn note_reads_only_return_the_requested_part_in_the_active_space() {
 }
 
 #[test]
+fn check_in_preserves_sync_state_and_rechecks_conflicts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("habits.db");
+    let mut db = open(&path).unwrap();
+    let lease = local(&mut db);
+    let id = uuid();
+    let record = json!({"id":uuid(),"date":"2026-12-02","amount":5,"activity":"阅读","reflection":"读完第一章"});
+    let plan = json!({"start":"2026-12-01","weeks":8,"weekdays":[2,4,6],"noteId":"","sections":["","","","","","",""],"activities":["阅读"],"archived":false,"pinned":true});
+    let goal = json!({"id":id,"title":"阅读","unit":"minutes","period":"week","target":90,"records":[],"paused":false,"plan":plan});
+    let mut data = json!({"version":5,"habits":[goal],"baseline":[goal],"pendingWriteRevision":4,"deletedIds":[uuid()]});
+    let read = json!({"op":"readObject","kind":"habits","lease":lease});
+    let view =
+        json!({"op":"readObject","kind":"habits","lease":lease,"part":"checkIn","knownVersion":5});
+    let mut write = json!({"op":"writeObject","kind":"habits","lease":lease,"version":1,"edit":{"type":"record","id":id,"record":record}});
+    let create = json!({"op":"writeObject","kind":"habits","lease":lease,"version":0,"data":data});
+    assert_eq!(execute(&mut db, &create, None).unwrap(), 1);
+    assert_eq!(
+        execute(&mut db, &view, None).unwrap(),
+        json!({"version":1,"data":{"version":5}})
+    );
+    let mut wrong = write.clone();
+    wrong["kind"] = json!("notes");
+    assert_eq!(execute(&mut db, &wrong, None), Err(Error::Invalid));
+    for (key, value) in [
+        ("data", data.clone()),
+        ("kind", json!("bookmarks")),
+        ("lease", json!(uuid())),
+        ("part", json!("checkIn")),
+        ("version", json!(0)),
+    ] {
+        let mut bad = write.clone();
+        bad[key] = value;
+        assert!(execute(&mut db, &bad, None).is_err());
+    }
+    for (key, value) in [
+        ("amount", json!(0)),
+        ("date", json!("2026-02-29")),
+        ("activity", json!("跑步")),
+        ("baseline", json!([])),
+        ("reflection", json!("字".repeat(1001))),
+    ] {
+        let mut bad = write.clone();
+        bad["edit"]["record"][key] = value;
+        assert_eq!(execute(&mut db, &bad, None), Err(Error::Invalid));
+    }
+    db.execute_batch(
+        "CREATE TRIGGER stop_save BEFORE UPDATE ON objects BEGIN SELECT RAISE(ABORT,'stop'); END;",
+    )
+    .unwrap();
+    assert!(execute(&mut db, &write, None).is_err());
+    db.execute_batch("DROP TRIGGER stop_save").unwrap();
+    assert_eq!(execute(&mut db, &read, None).unwrap()["data"], data);
+    assert_eq!(execute(&mut db, &write, None).unwrap(), 2);
+    drop(db);
+    let mut db = open(&path).unwrap();
+    assert_eq!(execute(&mut db, &write, None), Err(Error::Conflict));
+    write["version"] = json!(2);
+    assert!(execute(&mut db, &write, None).is_err());
+    data["habits"][0]["records"] = json!([record]);
+    data["version"] = json!(6);
+    assert_eq!(
+        execute(&mut db, &read, None).unwrap(),
+        json!({"version":2,"data":data})
+    );
+    assert_eq!(
+        execute(&mut db, &view, None).unwrap(),
+        json!({"version":2,"data":{"version":6,"habits":data["habits"]}})
+    );
+    write["edit"]["record"]["id"] = json!(uuid());
+    for (index, key) in ["/paused", "/plan/archived"].iter().enumerate() {
+        let mut disabled = data.clone();
+        *disabled["habits"][0].pointer_mut(key).unwrap() = json!(true);
+        disabled["version"] = json!(7 + index);
+        let save = json!({"op":"writeObject","kind":"habits","lease":lease,"version":2+index,"data":disabled});
+        write["version"] = execute(&mut db, &save, None).unwrap();
+        assert_eq!(execute(&mut db, &write, None), Err(Error::Invalid));
+        assert_eq!(execute(&mut db, &read, None).unwrap()["data"], disabled);
+    }
+}
+
+#[test]
 fn note_edits_preserve_other_windows_and_recover_after_failure() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("notes.db");

@@ -89,7 +89,7 @@ export type Workspace = ReturnType<typeof createWorkspace>
 
 type ModuleKind = 'habits' | 'bookmarks' | 'notes' | 'alarms' | 'reminders' | 'shortcuts'
 type Stored<T> = { version: number; data: T }
-type ObjectRead = { part: string; hashes?: string[]; documentId?: string; draftId?: string }
+type ObjectRead = { part: string; hashes?: string[]; documentId?: string; draftId?: string; knownVersion?: number }
 
 export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial: () => T) {
     let pending = Promise.resolve()
@@ -151,7 +151,11 @@ export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial
     access.editPart = <Snapshot, R>(
         query: ObjectRead,
         fromEmpty: (data: T) => Snapshot,
-        prepare: (data: Snapshot, edit: (command: { type: string } & Record<string, unknown>) => void) => R,
+        prepare: (
+            data: Snapshot,
+            edit: (command: { type: string } & Record<string, unknown>) => void,
+            space: Space,
+        ) => R,
     ) => enqueue((selected) => transaction(prepare, selected, fromEmpty, query))
     return access
 }

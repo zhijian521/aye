@@ -189,12 +189,11 @@ export function createHabitSync(
         await ready
         if (!canWrite() || loading.value || (!session.value && error.value))
             throw new Error(t('habits.currentUnavailable'))
-        const updated = await changeHabit(store, command, owner, canWrite)
+        const updated = await changeHabit(store, command, owner, canWrite, { habits: habits.value, version })
         if (!local()) throw new Error(t('habits.accountChanged'))
-        const changed = updated.version > version
         publish(updated)
-        if (changed && !updated.conflict && command.type === 'record') recorded.value = { id: command.id }
-        if (!updated.conflict && session.value) {
+        if (updated.saved && command.type === 'record') recorded.value = { id: command.id }
+        if (updated.saved && session.value) {
             dirty.value = true
             void refresh(true)
         }

@@ -1,7 +1,14 @@
-import type { Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 export function rail(page: Page) {
     return page.getByRole('navigation', { name: '一级导航', exact: true })
+}
+
+export async function openRailFlyout(entry: Locator) {
+    // The viewport can resize before the rail takes over keyboard navigation.
+    await expect(entry).toHaveAttribute('aria-keyshortcuts', /\bArrowRight\b/)
+    await entry.press('ArrowRight')
+    await expect(entry).toHaveAttribute('aria-expanded', 'true')
 }
 
 export function useDesktopShell(page: Page) {

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { ReminderRule } from '../../app/src/contracts/reminders'
 import { compactViewport, minimumViewport, standardViewport } from './fixtures/desktop-viewport'
-import { rail, useDesktopShell } from './fixtures/workbench'
+import { openRailFlyout, rail, useDesktopShell } from './fixtures/workbench'
 
 test.use({ timezoneId: 'Asia/Shanghai' })
 test.beforeEach(async ({ page }) => {
@@ -522,7 +522,7 @@ test(
         const primary = rail(page).getByRole('button', { name: '工作台', exact: true })
         for (const size of [standardViewport, compactViewport, minimumViewport]) {
             await page.setViewportSize(size)
-            if (size === minimumViewport) await primary.press('ArrowRight')
+            if (size === minimumViewport) await openRailFlyout(primary)
             await expect(summary).toBeInViewport({ ratio: 1 })
             const gaps = await summary.evaluate((el) => {
                 const menu = el.closest('.workspace-sidebar')!
@@ -533,6 +533,7 @@ test(
                 const frame = (flyout ?? el.closest('.shell-window')!).getBoundingClientRect()
                 const end = flyout ? frame.right : document.querySelector('.shell-main')!.getBoundingClientRect().left
                 return {
+                    inFlyout: !!flyout,
                     edges: [
                         card.left - frame.left,
                         end - card.right,
@@ -543,6 +544,7 @@ test(
                     homeOffset: Math.abs(home.left - frame.left - (end - home.right)),
                 }
             })
+            expect(gaps.inFlyout).toBe(size === minimumViewport)
             expect(Math.min(...gaps.edges)).toBeGreaterThan(0)
             expect(Math.max(...gaps.edges) - Math.min(...gaps.edges)).toBeLessThanOrEqual(1)
             expect(gaps.homeOffset).toBeLessThanOrEqual(1)

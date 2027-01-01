@@ -991,7 +991,9 @@ test(
             await expect(workspace.getByText('本机保存')).toHaveCount(0)
         }
         const add = async (title: string) => {
-            await workspace.getByRole('button', { name: '新增项目', exact: true }).first().press('Enter')
+            const create = workspace.getByRole('button', { name: '新增项目', exact: true }).first()
+            await expect(create).toBeEnabled()
+            await create.press('Enter')
             const name = page.getByRole('dialog', { name: '新增项目' }).getByLabel('项目名称')
             await name.fill(title)
             await name.press('Enter')

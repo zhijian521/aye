@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { compactViewport, minimumViewport } from './fixtures/desktop-viewport'
 import { installNoteReads } from './fixtures/desktop-notes'
 import { installHabitEdits } from './fixtures/desktop-habits'
+import { openRailFlyout } from './fixtures/workbench'
 import type { Locator, Page } from '@playwright/test'
 
 import type { ExtensionAction, ExtensionEntry } from '../../app/src/contracts/agent-extensions'
@@ -1739,7 +1740,16 @@ test(
 for (const theme of ['default', 'carbon'])
     test(
         'Agent keeps workbench and project navigation together and streams only into the selected session · ' + theme,
-        { tag: ['@agent.sidebar', '@agent.assistant', '@agent.project', '@agent.composer', '@shared.markdown'] },
+        {
+            tag: [
+                '@shell',
+                '@agent.sidebar',
+                '@agent.assistant',
+                '@agent.project',
+                '@agent.composer',
+                '@shared.markdown',
+            ],
+        },
         async ({ page }, info) => {
             if (theme === 'carbon') await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
             const { panel, input } = await openChat(page)
@@ -1772,11 +1782,12 @@ for (const theme of ['default', 'carbon'])
             await switchMode(page, '工作台')
             await expect(panel.locator('.answer h2')).toHaveText('已整理')
             await page.setViewportSize(minimumViewport)
-            await page.getByRole('button', { name: 'Agent', exact: true }).press('ArrowRight')
+            const entry = page.getByRole('button', { name: 'Agent', exact: true })
+            await openRailFlyout(entry)
             await expect(agentSidebar(page).getByRole('button', { name: '工作台', exact: true })).toBeVisible()
             await page.screenshot({ path: info.outputPath('workbench-1000.png') })
             await page.keyboard.press('Escape')
-            await expect(page.getByRole('button', { name: 'Agent', exact: true })).toBeFocused()
+            await expect(entry).toBeFocused()
             await page.keyboard.press('Control+Shift+o')
             await expect(page.getByRole('heading', { name: '新工作台会话' })).toBeVisible()
             await expect(input).toBeFocused()

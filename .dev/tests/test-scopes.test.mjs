@@ -1548,6 +1548,24 @@ test('logic tests run without a browser and stay registered with their modules',
     )
 })
 
+test('workspace write baselines run in both storage and feature checks without repeating in the browser', () => {
+    const file = 'workspace-writes.spec.ts'
+    const rows = browserCatalog('1').filter((row) => row.file === file)
+    assert.equal(rows.length, 2)
+    assert.deepEqual(selectChecks(['.dev/tests/' + file]).logic, ['core.storage'])
+    for (const [id, path] of [
+        ['todos.sync', 'app/src/features/project-todos/desktop-board.ts'],
+        ['notes.sync', 'app/src/features/notes/notes-storage.ts'],
+    ]) {
+        const row = rows.find((test) => test.tags.includes(id))
+        assert.ok(row, id)
+        assert.match(row.title, new RegExp(logicGrep(['core.storage'])))
+        const { logic, web } = selectChecks([path])
+        assert.match(row.title, new RegExp(logicGrep(logic)))
+        assert.doesNotMatch(row.title, new RegExp(browserGrep(web, logic)))
+    }
+})
+
 test('a failed quick check reports timing and propagates a nonzero exit code', () => {
     assert.throws(
         () =>

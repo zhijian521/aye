@@ -31,6 +31,7 @@
         "test:reminders": "playwright test --config .dev/playwright/playwright.reminders.config.ts",
         "test:notes": "playwright test --config .dev/playwright/playwright.notes.config.ts",
         "test:logic": "node .dev/scripts/test.mjs logic",
+        "test:baseline": "node .dev/scripts/test.mjs baseline",
         "test:module": "node .dev/scripts/test.mjs module",
         "test:changed": "node .dev/scripts/test.mjs changed",
         "verify": "node .dev/scripts/test.mjs verify",

@@ -36,7 +36,8 @@ export function installNoteReads() {
                 throw new Error('invalid note request')
         }
     }
-    Reflect.set(window, 'readTestObject', read)
+    if (typeof window !== 'undefined') Reflect.set(window, 'readTestObject', read)
+    return read
 }
 
 export function applyNoteEdit(

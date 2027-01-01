@@ -113,4 +113,11 @@
 | 设置与空间模块 | `npm run test:module -- settings account todos todo-agenda calendar home-tasks habits bookmarks notes`。补测 1000 × 640 最小窗、键盘、范围提示、退出后的空间隔离和离线恢复。改设备偏好或供应商配置时追加所属模块与原生验证。 |
 | Windows 发布候选 | 按[Windows 构建与冒烟](development.md#windows-构建与冒烟)验证真实 WebView、干净安装、旧版升级、离线重启和备份往返。区分浏览器模拟、原生验证与真实跨设备验证。 |
 
-归档查询改动可用 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked archive_load_profile -- --ignored --nocapture` 复测。样本为 1,000 条活动任务及 100,000 条含中文的历史。记录数据量、冷读与保存、翻页、搜索和统计的 P95。界面渲染、输入防抖和网络延迟单独测量。清单启动路径不应加载全量归档正文，列表、统计与详情分别读取。
+### 固定数据复测
+
+在仓库根目录运行 `npm run test:baseline -- --list` 查看检查项。Windows 首次运行前按[构建说明](development.md#windows-构建与冒烟)用 `npm run build:frontend` 准备正式前端。所有样本现场生成，只用模拟工作区和独立 SQLite，不需要登录。只查请求可在任一开发平台运行 `npm run test:logic -- core.storage`。
+
+- `npm run test:baseline` 检查[客户端请求](../../.dev/tests/workspace-writes.spec.ts)与[原生写入](../../app/src-tauri/src/workspace/tests/writes.rs)。前端以 UTF-8 JSON 计量，不含桥接封装。SQLite 取同一连接的总变更数差值，包含版本、操作回执和待传行，不代表磁盘写入字节。确定性用例随对应回归运行。
+- `npm run test:baseline -- --timings` 单独串行运行待办完成与撤销、同项目改名、归档检索三项 Release 基准。记录同环境下多轮中位数和 P95，不以单次耗时判定通过。前端渲染、输入防抖、跨进程传输和网络另测。
+
+只测归档查询可用 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked archive_load_profile -- --ignored --nocapture`。样本为 1,000 条活动任务及 100,000 条含中文的历史。清单启动路径不应加载全量归档正文，列表、统计与详情分别读取。

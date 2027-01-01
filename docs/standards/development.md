@@ -31,6 +31,7 @@
 | 目的 | 命令 | 范围 |
 | --- | --- | --- |
 | 查询代码与验证入口 | `npm run module:info -- agent.composer`、`npm run module:info -- --list` | 查询模块路径、维护文档、直接消费者与扩大验证条件。目录由[模块注册表](../../.dev/scripts/module-catalog.mjs)生成。 |
+| 复测工作区写入 | `npm run test:baseline`、`npm run test:baseline -- --timings` | [固定数据复测](local-first.md#固定数据复测)核对待办和笔记的调用次数、传输规模、SQLite 写入与回读。加 `--timings` 单独跑三项原生计时，两种模式都可加 `--list` 预览。 |
 | 开发单个功能 | `npm run test:module -- calendar todos` | 可传一个或多个[模块 ID](../modules/README.md)，加 `--list` 只列用例。失败后可在同一模块加 `--last-failed` 复跑上次失败项，下一轮测试会更新失败记录。开发模式不运行 `@production`。 |
 | 核对并验证当前改动 | `npm run verify -- --task ui --module agent.composer --dry-run`、`npm run verify -- --task ui --module agent.composer` | 合并 Git 实际改动和显式模块的选测范围。显示路径、首条命中规则、模块、检查项和建议等级。任务类型与模块可重复传入。 |
 | 验证纯规则 | `npm run test:logic -- fantasy.goals calendar.dates`、`npm run test:dates`、`npm run test:notes`、`npm run test:reminders` | `test:logic` 按模块运行带 `@logic` 标签、不使用页面的用例，两秒左右完成，无需启动 Vite 或安装浏览器。其余三条是日期规则、笔记目录合并和闹钟调度的整组入口。 |

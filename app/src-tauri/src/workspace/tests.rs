@@ -1,4 +1,6 @@
 use super::*;
+mod writes;
+
 fn sample() -> Value {
     decode(include_str!(
         "../../../../server/tests/fixtures/project-todo-commands.json"
@@ -45,16 +47,7 @@ fn benchmark_task_writes(edit: bool) {
                     Some("benchmark"),
                 )
                 .unwrap();
-                let mut board = sample();
-                let template = &board["projects"][0]["tasks"][0];
-                let tasks = (0..count)
-                    .map(|i| {
-                        let mut task = template.clone();
-                        task["id"] = json!(format!("10000000-0000-4000-8000-{i:012}"));
-                        task
-                    })
-                    .collect();
-                board["projects"][0]["tasks"] = Value::Array(tasks);
+                let mut board = writes::task_board(count);
                 board::write(&db, space["id"].as_str().unwrap(), &board).unwrap();
                 drop(db);
                 let read = json!({"op":"board","lease":space["lease"]});

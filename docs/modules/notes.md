@@ -63,6 +63,7 @@ Windows 在当前 SQLite 空间读写目录、正文和独立草稿，按 SHA-25
 
 ## 维护与验收
 
+- [固定数据复测](../standards/local-first.md#固定数据复测)使用 10、100、240 篇不同的 8 KiB 正文。首次保护草稿、重复保护和提交合计 5 次调用，其中 2 次写入。请求大小不随文档数量增长，响应可随目录增长。核对提交后草稿清空、旧正文回收和其余文档不变。
 - [笔记工作区](../../app/src/features/notes/notes-workspace.ts)管理目录和同步，[正文编辑状态](../../app/src/features/notes/use-note-editor.ts)管理草稿、加载与保存，[MarkdownEditor](../../app/src/features/notes/MarkdownEditor.vue)负责 CodeMirror。切换系统语言时检查正文、选区、查找内容和焦点；「替换」输入框与按钮同名，必须恢复到原控件。见[语言回归](../../.dev/tests/localization.spec.ts)。
 - 其他应用页面可引入[阅读组件](../../app/src/shared/markdown/MarkdownDocument.vue)并传入 `source`。桌面链接交由宿主处理时，传入 `handleLinks` 并监听 `openLink`。编辑器可复用 [Markdown 主题样式](../../app/src/shared/markdown/markdown.css)及[语言与高亮](../../app/src/shared/markdown/highlighting.ts)。
 - 验证配色随主题切换，JavaScript、TypeScript、JSX、TSX、JSON、HTML、CSS、Shell 和 Python 代码有高亮。窄窗用键盘聚焦并横向滚动代码块或宽表格，核对「复制代码」所得文本。

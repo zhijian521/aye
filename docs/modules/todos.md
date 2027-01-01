@@ -59,7 +59,7 @@ Agent 丢失完成或改期回执后只核对原空间的下一版本。完成�
 
 原生端核对租约、版本、活动项目和任务，在同一事务内更新目标、版本、回执及账号待传记录。完成日取操作当时的本地日期，撤销移除完成日。编辑只替换标题、说明和待办日期，省略 `plan` 保留检查清单与链接，传 `null` 清空，传对象时整组替换。保留顺序、完成状态和同步基线。冲突重读，失败不发布成功状态。用 `npm run test:logic -- todos` 验证调用次数、预览隔离和审批，原生用例另查回滚、重启与离线重试。
 
-单条完成与撤销的性能对照使用临时文件库，运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked benchmark_task_completion -- --ignored --nocapture --test-threads=1`。将筛选名改为 `benchmark_task_edit` 可对照同项目改名。分别核对访客和账号空间的版本、任务内容、操作回执与待传数量。耗时只包含原生工作区调用，不含编译、页面渲染和网络。
+[固定数据复测](../standards/local-first.md#固定数据复测)覆盖 10、100、1,000 条任务。完成、撤销、同项目改名各提交一次，载荷不随清单增长。无同步进行时，访客每次变更 3 行，账号多 1 行待传。相同回执重放新增 0 行。只对照完成与撤销耗时可运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked benchmark_task_completion -- --ignored --nocapture --test-threads=1`，改名用 `benchmark_task_edit`。
 
 - Windows 的首页、日历和待办经 [desktop-board](../../app/src/features/project-todos/desktop-board.ts) 读写同一 SQLite 空间。网页清单可从[网页预览](../../app/src/features/project-todos/WebDataExport.vue)导出，在桌面端恢复到独立空间。
 - [后台传输](../../app/src/features/project-todos/transfer.ts)按原始操作 ID 补传。断网失败后，收到联网事件立即重试。普通唤醒遵守退避，联网也不能绕过服务端限流、拒绝或暂停。退出或切换空间使在途回执失效。测试重启后仅原服务、原账号验证且开启同步时补传，响应丢失后重试不重复写入。

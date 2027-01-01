@@ -198,7 +198,7 @@ export const moduleCatalog = [
     'features/settings/theme-preferences.ts', 'features/settings/theme-colors.ts', 'features/settings/theme-art.ts', 'features/settings/theme-appearance.ts'],
     '验证生产资源、弹窗、浮层和各页面。', { tags: ['core.theme'], docs: ['docs/standards/theme.md'], consumers: ['settings.appearance', 'shell', 'settings.pet'], checks: ['web:full'] }),
   core('core.storage', '工作区 SQLite', ['/app/src-tauri/src/workspace.rs', '/app/src-tauri/src/workspace/'], '在隔离数据上验证迁移、重启与恢复点。', {
-    docs: ['docs/standards/local-first.md'], consumers: ['core.sync'], tags: ['account.sync', 'todos.archive'], checks: ['web:full', 'windows'],
+    files: ['workspace-writes'], docs: ['docs/standards/local-first.md'], consumers: ['core.sync'], tags: ['account.sync', 'todos.archive'], checks: ['web:full', 'windows'],
   }),
   core('core.sync', '空间切换与后台同步', ['shared/workspace.ts', 'desktop/workspace.ts'], '检查离线读写、退出与原账号补传。', {
     docs: ['docs/standards/local-first.md'], consumers: ['todos', 'habits', 'notes', 'bookmarks'], tags: ['account.sync', 'todos.sync', 'notes.sync', 'bookmarks', 'habits'], checks: ['web:full', 'windows'],
@@ -289,11 +289,11 @@ for (const entry of moduleCatalog) {
 // 含 @logic 用例的文件。这类用例直接调用源码，不使用页面，由 npm run test:logic -- <模块 ID> 运行。
 export const logicSpecs = [
   'earnings-ledger', 'economy', 'fantasy-tools', 'goals', 'habit-contract', 'home-sync', 'note-catalog', 'overview',
-  'project-todo-contract', 'recognition', 'reminder-schedule', 'task-dates', 'theme',
+  'project-todo-contract', 'recognition', 'reminder-schedule', 'task-dates', 'theme', 'workspace-writes',
 ]
 // 拥有逻辑用例的模块。指定或自动选中这些模块时，先运行不经浏览器的逻辑用例。
-const logicModules = ['bookmarks.sync', 'calendar.dates', 'fantasy.alarm', 'fantasy.backup', 'fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview',
-  'fantasy.recognition', 'habits.sync', 'home.shortcuts.sync', 'notes.tree', 'reminders', 'settings.appearance', 'todos']
+const logicModules = ['bookmarks.sync', 'calendar.dates', 'core.storage', 'fantasy.alarm', 'fantasy.backup', 'fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview',
+  'fantasy.recognition', 'habits.sync', 'home.shortcuts.sync', 'notes.sync', 'notes.tree', 'reminders', 'settings.appearance', 'todos']
 export const moduleById = new Map(moduleCatalog.map(entry => [entry.id, entry]))
 for (const id of logicModules) moduleById.get(id).checks.push('logic:' + id)
 

@@ -64,6 +64,49 @@ function run(args, overrides = {}, imports = []) {
 }
 
 const both = ['verify', '--task', 'data,api']
+test('baseline isolates manual timings and rejects missing tests or failed commands', () => {
+    const mock = join(dir, 'baseline.mjs')
+    writeFileSync(
+        mock,
+        `
+        import child from 'node:child_process'
+        import { syncBuiltinESMExports } from 'node:module'
+        child.spawnSync = (cmd, args) => {
+            console.log('launch', cmd === 'cargo' ? 'cargo' : 'node', ...args)
+            return { status: Number(process.env[cmd === 'cargo' ? 'FAIL_CARGO' : 'FAIL_LOGIC'] || 0),
+                stdout: 'test result: ok. ' + process.env.PASSED + ' passed; 0 failed;\\n' }
+        }
+        syncBuiltinESMExports()
+    `,
+    )
+    const invoke = (args, options = {}) => run(['baseline', ...args], options, ['--import', pathToFileURL(mock).href])
+    const preview = invoke(['--list'])
+    assert.equal(preview.status, 0, preview.stderr)
+    assert.match(preview.stdout, /playwright\.logic\.config\.ts.*--list/)
+    assert.doesNotMatch(preview.stdout, /launch cargo/)
+    const timed = invoke(['--timings'], { PASSED: '3' })
+    assert.equal(timed.status, 0, timed.stderr)
+    assert.doesNotMatch(timed.stdout, /launch node/)
+    assert.match(
+        timed.stdout,
+        /--exact workspace::tests::benchmark_task_completion workspace::tests::benchmark_task_edit workspace::tests::archive_load_profile --test-threads=1 --ignored --nocapture/,
+    )
+    const normal = invoke([], { PASSED: '2' })
+    assert.equal(normal.status, 0, normal.stderr)
+    assert.match(normal.stdout, /launch node.*workspace-writes/)
+    assert.match(
+        normal.stdout,
+        /--exact workspace::tests::writes::single_task_changes workspace::tests::writes::note_autosave/,
+    )
+    assert.doesNotMatch(normal.stdout, /--ignored/)
+    const failed = invoke([], { FAIL_LOGIC: '1' })
+    assert.equal(failed.status, 1)
+    assert.doesNotMatch(failed.stdout, /launch cargo/)
+    for (const options of [{ PASSED: '0' }, { PASSED: '1' }, { PASSED: '2', FAIL_CARGO: '1' }])
+        assert.equal(invoke([], options).status, 1)
+    assert.equal(invoke(['--ignored']).status, 1)
+})
+
 test('verification leaves previews, single checks, CI and serial runs independent', () => {
     for (const [args, expected, overrides] of [
         [[...both, '--dry-run'], []],

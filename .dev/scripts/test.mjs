@@ -145,6 +145,44 @@ function playwright(modules, { list, production, count, logic, completedLogic, '
     run(process.execPath, args, env)
 }
 
+async function baseline({ list, timings }) {
+    const tests = (
+        timings
+            ? ['benchmark_task_completion', 'benchmark_task_edit', 'archive_load_profile']
+            : ['writes::single_task_changes', 'writes::note_autosave']
+    ).map((name) => 'workspace::tests::' + name)
+    if (!timings) await stage('工作区请求', () => playwright(['core.storage'], { logic: true, list }))
+    const label = timings ? '串行计时' : 'SQLite 写入'
+    console.log(label + ' · ' + tests.join('、'))
+    if (list) return
+    await stage(label, () => {
+        const args = [
+            'test',
+            '--manifest-path',
+            'app/src-tauri/Cargo.toml',
+            '--release',
+            '--locked',
+            '--bin',
+            'aye',
+            '--',
+            '--exact',
+            ...tests,
+            '--test-threads=1',
+        ]
+        if (timings) args.push('--ignored', '--nocapture')
+        const result = spawnSync('cargo', args, {
+            cwd: root,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'inherit'],
+        })
+        if (result.stdout) process.stdout.write(result.stdout)
+        checkExit(result)
+        // Cargo 的筛选结果为空时仍返回成功。只接受本组全部运行且通过。
+        const passed = result.stdout.match(/^test result: ok\. (\d+) passed;/m)?.[1]
+        if (Number(passed) !== tests.length) throw new Error(label + '用例不完整，应通过 ' + tests.length + ' 项')
+    })
+}
+
 function git(args) {
     return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 }
@@ -307,6 +345,12 @@ function main() {
     const [mode, ...args] = process.argv.slice(2)
     if (mode === 'source') {
         return checkSource()
+    } else if (mode === 'baseline') {
+        const { values } = parseArgs({
+            args,
+            options: { list: { type: 'boolean' }, timings: { type: 'boolean' } },
+        })
+        return baseline(values)
     } else if (mode === 'module') {
         const { values, positionals } = parseArgs({
             args,

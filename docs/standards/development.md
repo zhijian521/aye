@@ -158,6 +158,8 @@ npm run verify
 
 [Playwright](../../.dev/playwright/playwright.config.ts) 使用 [Vite](../../app/vite.config.ts) 的 `e2e` 模式。开发测试用 `4180`，生产预览用 `4178`。两者均禁用联调代理和预设服务地址；未模拟的同源 `/api/v1/` 请求返回 `503 e2e_unmocked_request`。登录场景须模拟触发的后台同步，不要靠启动真实 API 消除该错误。
 
+默认浏览器时区跟随运行测试的 Node 进程。按本机年月日创建时间样本，保证同一时间戳在测试和页面中属于同一个本地日。专门验证跨时区的用例可用 `test.use({ timezoneId })` 单独指定。复现 Linux 的 UTC 环境时仅对本次测试进程设置 `TZ=UTC`，保留原有跨日和月末断言。
+
 [Verify](../../.github/workflows/verify.yml) 对常规 PR 以合并提交的第一父提交为比较点，先检查目录与注册表一致性，在摘要中输出验证等级、匹配文件与检查项，再按[选测执行器](../../.dev/scripts/test.mjs)安排前端生产用例、Windows 和服务端任务。Push 推送 `main`、标签或手动触发时跑完整检查，服务端使用隔离的 MySQL 容器。CI 不发布产物，也不能替代原生手测。
 
 ## 启动与常驻性能

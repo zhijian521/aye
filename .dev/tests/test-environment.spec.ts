@@ -15,3 +15,12 @@ test('unmocked account requests never reach the development service', async ({ r
         error: '未模拟的测试请求：GET /api/v1/health',
     })
 })
+
+test('browser and runner agree on local dates across midnight and seasons', async ({ page }) => {
+    const localInstants = () => [
+        new Date(2026, 11, 31, 23, 59).getTime(),
+        new Date(2027, 0, 1, 0, 1).getTime(),
+        new Date(2027, 6, 1, 0, 1).getTime(),
+    ]
+    expect(await page.evaluate(localInstants)).toEqual(localInstants())
+})

@@ -87,7 +87,8 @@ test(
     'a task reminder uses its own date when set and the task date otherwise',
     { tag: ['@reminders', '@logic'] },
     () => {
-        const now = Date.parse('2027-05-01T04:00:00Z')
+        const now = new Date(2027, 4, 1, 12).getTime()
+        const scheduled = (day: number) => new Date(2027, 4, day, 9, 30).getTime()
         const rule: ReminderRule = {
             id: 'task:t1',
             kind: 'task',
@@ -117,16 +118,14 @@ test(
         expect(validRule({ ...rule, date: '2027-02-30' })).toBe(false)
         expect(validRule({ ...rule, kind: 'habit', repeat: 'daily', date: '2027-05-03' })).toBe(false)
         // 没有单独日期：跟随待办日期；单独设置后以设置为准，过去的日期不再提醒。
-        expect(nextDelivery(rule, now, undefined, source)).toBe(Date.parse('2027-05-02T09:30:00+08:00'))
-        expect(nextDelivery(own, now, undefined, source)).toBe(Date.parse('2027-05-03T09:30:00+08:00'))
+        expect(nextDelivery(rule, now, undefined, source)).toBe(scheduled(2))
+        expect(nextDelivery(own, now, undefined, source)).toBe(scheduled(3))
         expect(nextDelivery(earlier, now, undefined, source)).toBeUndefined()
         // 待办改期后，之前那一天的发送记录不再阻止提醒。
-        const sent = { at: Date.parse('2027-05-02T09:30:00+08:00'), date: '2027-05-02' }
-        const later = Date.parse('2027-05-03T04:00:00Z')
+        const sent = { at: scheduled(2), date: '2027-05-02' }
+        const later = new Date(2027, 4, 3, 12).getTime()
         expect(nextDelivery(rule, later, sent, source)).toBeUndefined()
-        expect(nextDelivery(rule, later, sent, { ...source, date: '2027-05-04' })).toBe(
-            Date.parse('2027-05-04T09:30:00+08:00'),
-        )
+        expect(nextDelivery(rule, later, sent, { ...source, date: '2027-05-04' })).toBe(scheduled(4))
         expect(nextDelivery(own, later, sent, { ...source, date: '2027-05-04' })).toBeUndefined()
     },
 )

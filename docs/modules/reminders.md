@@ -41,6 +41,7 @@
 
 ## 验证
 
+- 本机提醒的测试基准、预期时刻和已发送记录都按本地年月日构造。北京时间活动另按固定时区核对。修改日期用例后，在 UTC 和另一非东八区的进程中复跑 `npm run test:logic -- reminders`，不更改系统时区。
 - 只改[卡片](../../app/src/features/reminders/ReminderCard.vue)先跑 `npm run test:module -- reminders.card`。检查长标题、开关焦点、分类移动、明暗主题、写入失败与中英文活动时间。分组、保存、删除确认和焦点恢复保留在[闹钟页](../../app/src/features/reminders/ReminderPage.vue)。
 - 调整时间计算先跑 `npm run test:reminders`。[调度与投递用例](../../.dev/tests/reminder-schedule.spec.ts)覆盖跨日、并发唤醒、改期中换空间和卸载后的回执，无需启动 Vite 或浏览器。与习惯联动时用 `npm run test:logic -- habits.sync reminders`。另在[页面用例](../../.dev/tests/reminders.spec.ts)核对次日进度重置和准时打卡。
 - 联测运行 `npm run test:module -- reminders fantasy.alarm`。改动共享入口按模块目录加测来源、账号与桌宠。Windows 验证前台与托盘、关闭系统通知、休眠唤醒、切换账号、导出恢复。服务端迁移只在隔离空库验证。

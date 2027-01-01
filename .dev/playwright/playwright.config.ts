@@ -13,7 +13,14 @@ export default defineConfig({
     fullyParallel: true,
     grepInvert: dev ? /@production\b/ : undefined,
     // 普通流程默认减少动效，自动点击不必等待动画稳定。验证真实动效的用例自行声明 no-preference。
-    use: { viewport: standardViewport, baseURL: origin, browserName: 'chromium', reducedMotion: 'reduce' },
+    use: {
+        viewport: standardViewport,
+        baseURL: origin,
+        browserName: 'chromium',
+        reducedMotion: 'reduce',
+        // Windows Chromium can keep the system zone even when Node uses a different TZ.
+        timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    },
     outputDir: '../output/tests/browser',
     webServer: {
         cwd: fileURLToPath(new URL('../../', import.meta.url)),

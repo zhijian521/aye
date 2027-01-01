@@ -7,7 +7,7 @@ import type {
     TodoProject,
 } from '../../contracts/project-todos'
 import { withLocalTodoData } from './local-todo-storage'
-import { inboxProjectId, inboxStoredTitle, localDate, taskPlanContent } from './task-planning'
+import { inboxProjectId, inboxStoredTitle, localDate, sameTaskPlan } from './task-planning'
 
 export const projectBoardLimit = 240 * 1024
 const encoder = new TextEncoder()
@@ -39,10 +39,6 @@ function findProject(projects: TodoProject[], id: string, createInbox = false) {
     return inbox
 }
 
-function samePlan(left: TodoProject['tasks'][number]['plan'], right: TodoProject['tasks'][number]['plan']) {
-    return JSON.stringify(taskPlanContent(left)) === JSON.stringify(taskPlanContent(right))
-}
-
 function replayedCreation(projects: TodoProject[], command: ProjectTodoCommand) {
     if (command.type === 'project.create') {
         const project = projects.find((item) => item.id === command.id)
@@ -61,7 +57,7 @@ function replayedCreation(projects: TodoProject[], command: ProjectTodoCommand) 
         task.title === command.title &&
         task.description === (command.description ?? '') &&
         task.dueDate === (command.dueDate ?? null) &&
-        samePlan(task.plan, command.plan)
+        sameTaskPlan(task.plan, command.plan)
     )
 }
 
@@ -123,7 +119,7 @@ function changeTask(
                 description === task.description &&
                 dueDate === task.dueDate &&
                 destination === project.id &&
-                samePlan(task.plan, plan)
+                sameTaskPlan(task.plan, plan)
             )
                 return false
             if (destination !== project.id) {

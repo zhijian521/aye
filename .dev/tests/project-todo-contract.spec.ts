@@ -6,7 +6,7 @@ import { createDesktopBoard } from '../../app/src/features/project-todos/desktop
 import { saveLocalProjectBoard, validateWebBoard } from '../../app/src/features/project-todos/local-project-todos'
 import { prepareTodoActions } from '../../app/src/features/project-todos/todo-actions'
 import { createTodoQueries } from '../../app/src/features/project-todos/todo-queries'
-import { localDate, localDateAfter } from '../../app/src/features/project-todos/task-planning'
+import { editTaskCommand, localDate, localDateAfter } from '../../app/src/features/project-todos/task-planning'
 import { createWorkspace, type Space } from '../../app/src/shared/workspace'
 
 const contract = JSON.parse(
@@ -98,6 +98,114 @@ test(
         expect(requests).toHaveLength(5)
         expect(storage.edited.value).toBe(2)
         expect(base).toEqual(contract.initial)
+    },
+)
+
+test(
+    'desktop edits preserve the preview snapshot and only send one task',
+    { tag: ['@logic', '@todos.sync'] },
+    async () => {
+        const requests: Record<string, unknown>[] = []
+        const storage = createWorkspace(async <T>(req: Record<string, unknown>) => {
+            requests.push(req)
+            if (req.op === 'board') return structuredClone(contract.initial) as T
+            if (req.operation === 'conflict') throw { code: 'conflict' }
+            if (req.operation === 'full') throw new Error('full')
+            return true as T
+        })
+        const space: Space = { id: 'local', lease: 'first', owner: null, settings: {} }
+        storage.current.value = space
+        const desktop = createDesktopBoard(storage)
+        const base = structuredClone(contract.initial)
+        const project = base.projects[0]
+        const task = project.tasks[0]
+        const change = editTaskCommand(project.id, task, '2028-02-29')
+        let preview: ProjectBoard['projects'] | undefined
+        const save = (operation: string, command: ProjectTodoCommand = change) =>
+            desktop.saveInSpace(space, base.revision, command, operation, () => true, {
+                base,
+                preview: (projects) => {
+                    preview = projects
+                },
+            })
+        const saving = save('move date')
+        expect(preview?.[0].tasks[0]).toEqual({ ...task, dueDate: '2028-02-29' })
+        const result = await saving
+        expect(result.board.projects).toBe(preview)
+        expect(result.board.projects[1]).toBe(base.projects[1])
+        expect(result.board.projects[0].tasks[1]).toBe(project.tasks[1])
+        expect(result.board.projects[0].tasks[0].plan).toBe(task.plan)
+        expect(requests).toEqual([
+            { op: 'save', expected: base.revision, operation: 'move date', command: change, lease: space.lease },
+        ])
+        const edited = await save('title', { ...change, title: '新标题', plan: null, destinationProjectId: project.id })
+        expect(edited.board.projects[0].tasks[0]).not.toHaveProperty('plan')
+        expect(requests[1]).not.toHaveProperty('board')
+        await expect(save('full')).rejects.toThrow('full')
+        await expect(save('conflict')).resolves.toEqual({ status: 'conflict', board: contract.initial })
+        expect(requests.map((q) => q.op)).toEqual(['save', 'save', 'save', 'save', 'board'])
+        expect(storage.edited.value).toBe(2)
+        expect(desktop.completed.value).toBeUndefined()
+        requests.length = 0
+        await save('move project', { ...change, destinationProjectId: base.projects[1].id })
+        expect(requests.map((q) => q.op)).toEqual(['board', 'save'])
+        expect((requests[1].board as ProjectBoard).projects[1].tasks[0]).toEqual({ ...task, dueDate: change.dueDate })
+        expect(base).toEqual(contract.initial)
+    },
+)
+
+test(
+    'assistant rescheduling checks the approved revision after a lost receipt',
+    { tag: ['@logic', '@todos.sync'] },
+    async () => {
+        for (const outcome of [
+            'saved',
+            'lost',
+            'later revision',
+            'completed',
+            'changed plan',
+            'unreadable',
+            'noop conflict',
+        ]) {
+            const board = structuredClone(contract.initial)
+            const task = board.projects[0].tasks[0]
+            const dueDate = outcome === 'noop conflict' ? task.dueDate : null
+            const args = { projectId: board.projects[0].id, taskId: task.id, dueDate }
+            const operations: unknown[] = []
+            const workspace = createWorkspace(async <T>(req: Record<string, unknown>) => {
+                operations.push(req.op)
+                if (outcome === 'unreadable' && req.op === 'board' && operations.length > 1) throw new Error('busy')
+                if (req.op === 'board') return structuredClone(board) as T
+                expect(req.board).toBeUndefined()
+                saveLocalProjectBoard(board, board.revision, req.command as ProjectTodoCommand)
+                if (outcome === 'saved') return true as T
+                if (outcome === 'later revision') board.revision++
+                if (outcome === 'completed') task.completed = true
+                if (outcome === 'changed plan') delete task.plan
+                throw new Error('lost')
+            })
+            const space: Space = { id: 'local', lease: 'first', owner: null, settings: {} }
+            workspace.current.value = space
+            const sync = { workspace, desktopBoard: createDesktopBoard(workspace) }
+            const plan = await prepareTodoActions(
+                sync,
+                space,
+                { id: 'date', name: 'reschedule_task', args, review: true },
+                () => true,
+            )
+            if (outcome === 'noop conflict') board.revision++
+            await plan.save(plan.items[0])
+            const expected =
+                outcome === 'noop conflict'
+                    ? ['board', 'board']
+                    : outcome === 'saved'
+                      ? ['board', 'save']
+                      : ['board', 'save', 'board']
+            expect(operations, outcome).toEqual(expected)
+            const status =
+                outcome === 'unreadable' ? 'uncertain' : ['saved', 'lost'].includes(outcome) ? 'saved' : 'conflict'
+            expect(plan.items[0].status, outcome).toBe(status)
+        }
     },
 )
 

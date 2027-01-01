@@ -64,8 +64,7 @@ export function editTaskCommand(
     link = task.plan?.link ?? null,
 ) {
     const plan = taskPlan(checklist, link)
-    const planChanged =
-        JSON.stringify(taskPlanContent(plan ?? undefined)) !== JSON.stringify(taskPlanContent(task.plan))
+    const planChanged = !sameTaskPlan(plan ?? undefined, task.plan)
     return {
         type: 'task.edit',
         projectId,
@@ -83,6 +82,10 @@ export function rescheduleTaskCommand(projectId: string, task: ProjectTask, date
 
 export function taskPlanContent(plan: TaskPlan | undefined) {
     return plan && [plan.checklist.map((item) => [item.id, item.title, item.completed]), plan.link]
+}
+
+export function sameTaskPlan(left?: TaskPlan, right?: TaskPlan) {
+    return left === right || JSON.stringify(taskPlanContent(left)) === JSON.stringify(taskPlanContent(right))
 }
 
 export function planProgress(task: ProjectTask) {

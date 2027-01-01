@@ -13,8 +13,17 @@ import type {
 import { t } from '../../localization'
 import { saveLocalProjectBoard, withCompletionDate } from './local-project-todos'
 
-// Only completion fields change. Share untouched tasks and plans with the visible snapshot.
-function copyForCompletion(base: ProjectBoard, command: Extract<ProjectTodoCommand, { type: 'task.complete' }>) {
+type TaskChange = Extract<ProjectTodoCommand, { type: 'task.complete' | 'task.edit' }>
+
+export function isSingleTaskChange(command: ProjectTodoCommand): command is TaskChange {
+    return (
+        command.type === 'task.complete' ||
+        (command.type === 'task.edit' && (command.destinationProjectId ?? command.projectId) === command.projectId)
+    )
+}
+
+// Both commands replace fields on one task. A changed plan is replaced as a whole.
+function copyForTask(base: ProjectBoard, command: TaskChange) {
     const projects = base.projects.map((project) =>
         project.id === command.projectId
             ? { ...project, tasks: project.tasks.map((task) => (task.id === command.id ? { ...task } : task)) }
@@ -77,18 +86,25 @@ export function createDesktopBoard(workspace: Workspace) {
         view?: { base: ProjectBoard; preview?: (projects: ProjectBoard['projects']) => void },
     ): ReturnType<ProjectTodosApi['save']> {
         const change = withCompletionDate(command)
+        const single = isSingleTaskChange(change)
         const board =
-            view && command.type === 'task.complete'
-                ? copyForCompletion(view.base, command)
-                : await workspace.run<ProjectBoard>('board', {}, space)
+            view && single ? copyForTask(view.base, change) : await workspace.run<ProjectBoard>('board', {}, space)
         const previous = board.revision
         const result = saveLocalProjectBoard(board, revision, change, false)
         if (!valid() || space !== workspace.current.value) throw new Error(t('todos.sessionChanged'))
-        if (previous === board.revision) return result
+        if (previous === board.revision) {
+            // An unchanged edit has no write to check the approved version against.
+            if (view && single && change.type === 'task.edit') {
+                const current = await workspace.run<ProjectBoard>('board', {}, space)
+                if (!valid()) throw new Error(t('todos.sessionChanged'))
+                if (current.revision !== revision) return { status: 'conflict', board: current }
+            }
+            return result
+        }
         view?.preview?.(board.projects)
         const fields = { expected: previous, command: change, operation }
         try {
-            await workspace.run('save', change.type === 'task.complete' ? fields : { ...fields, board }, space)
+            await workspace.run('save', single ? fields : { ...fields, board }, space)
             modified()
             if (space === workspace.current.value && change.type === 'task.complete' && change.completed)
                 completed.value = { id: change.id }

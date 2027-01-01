@@ -111,26 +111,92 @@ pub(super) fn read(db: &Connection, space: &str) -> Result<Value> {
     Ok(board)
 }
 
-// Completion never changes membership or ordering. Keep the stored task as the
-// source of all other fields and commit through the same revision/outbox transaction.
-pub(super) fn complete(db: &Connection, space: &str, command: &Value, rev: i64) -> Result<()> {
+fn check_fields(command: &Value, allowed: &[&str]) -> Result<()> {
+    for key in command.as_object().ok_or(Error::Invalid)?.keys() {
+        let name = key.as_str();
+        if !matches!(name, "type" | "projectId" | "id") && !allowed.contains(&name) {
+            return Err(Error::Invalid);
+        }
+    }
+    Ok(())
+}
+
+fn complete(task: &mut Value, command: &Value) -> Result<()> {
+    check_fields(command, &["completed", "completedOn"])?;
     let done = command["completed"].as_bool().ok_or(Error::Invalid)?;
-    if command["type"] != "task.complete"
-        || done != command.get("completedOn").is_some()
-        || command
-            .as_object()
-            .ok_or(Error::Invalid)?
-            .keys()
-            .any(|field| {
-                !matches!(
-                    field.as_str(),
-                    "type" | "projectId" | "id" | "completed" | "completedOn"
-                )
-            })
+    if done != command.get("completedOn").is_some()
         || done && !crate::earnings::valid_day(text(&command["completedOn"])?)
     {
         return Err(Error::Invalid);
     }
+    if task["completed"].as_bool().ok_or(Error::Invalid)? == done {
+        return Err(Error::Conflict);
+    }
+    task["completed"] = json!(done);
+    if done {
+        task["completedOn"] = command["completedOn"].clone();
+    } else {
+        task.as_object_mut()
+            .ok_or(Error::Invalid)?
+            .remove("completedOn");
+    }
+    Ok(())
+}
+
+fn edit(task: &mut Value, command: &Value) -> Result<()> {
+    check_fields(
+        command,
+        &[
+            "title",
+            "description",
+            "dueDate",
+            "plan",
+            "destinationProjectId",
+        ],
+    )?;
+    if command
+        .get("destinationProjectId")
+        .is_some_and(|id| id != &command["projectId"])
+    {
+        return Err(Error::Invalid);
+    }
+    let mut changed = false;
+    for key in ["title", "description", "dueDate"] {
+        let value = command.get(key).ok_or(Error::Invalid)?;
+        if &task[key] != value {
+            task[key] = value.clone();
+            changed = true;
+        }
+    }
+    // Omitted keeps the plan, explicit null clears both the checklist and link.
+    if let Some(plan) = command.get("plan") {
+        if plan.is_null() {
+            changed |= task
+                .as_object_mut()
+                .ok_or(Error::Invalid)?
+                .remove("plan")
+                .is_some();
+        } else {
+            let entries = plan["checklist"].as_array().ok_or(Error::Invalid)?;
+            if entries.len() > 30
+                || entries
+                    .iter()
+                    .any(|item| item.as_object().is_none_or(|fields| fields.len() != 3))
+            {
+                return Err(Error::Invalid);
+            }
+            changed |= &task["plan"] != plan;
+            task["plan"] = plan.clone();
+        }
+    }
+    if !changed {
+        return Err(Error::Conflict);
+    }
+    Ok(())
+}
+
+// Only commands that leave membership and ordering intact can omit the board.
+pub(super) fn update_task(db: &Connection, space: &str, command: &Value, rev: i64) -> Result<()> {
     let id = identifier(command)?;
     let project = text(&command["projectId"])?;
     let revision = number(&json!(rev + 1))?;
@@ -141,16 +207,13 @@ pub(super) fn complete(db: &Connection, space: &str, command: &Value, rev: i64) 
         params![space, project, id], |row| row.get(0)
     ).optional()?.ok_or(Error::Conflict)?;
     let mut task = decode(&raw)?;
-    if identifier(&task)? != id || task["completed"].as_bool().ok_or(Error::Invalid)? == done {
+    if identifier(&task)? != id {
         return Err(Error::Conflict);
     }
-    task["completed"] = json!(done);
-    if done {
-        task["completedOn"] = command["completedOn"].clone();
-    } else {
-        task.as_object_mut()
-            .ok_or(Error::Invalid)?
-            .remove("completedOn");
+    match text(&command["type"])? {
+        "task.complete" => complete(&mut task, command)?,
+        "task.edit" => edit(&mut task, command)?,
+        _ => return Err(Error::Invalid),
     }
     validate_task(&task)?;
     db.execute(

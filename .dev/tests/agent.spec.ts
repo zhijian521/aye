@@ -4928,14 +4928,17 @@ async function openWorkbenchTools(page: Page) {
                     if (q.expected !== board.revision) throw 'conflict'
                     const change = q.command
                     if (q.board) board = structuredClone(q.board)
-                    else if (change?.type === 'task.complete') {
+                    else if (change?.type === 'task.complete' || change?.type === 'task.edit') {
                         const task = board.projects
                             .find((p) => p.id === change.projectId)
                             ?.tasks.find((t) => t.id === change.id)
                         if (!task) throw 'conflict'
-                        task.completed = change.completed
-                        if (change.completed) task.completedOn = change.completedOn
-                        else delete task.completedOn
+                        if (change.type === 'task.edit') task.dueDate = change.dueDate
+                        else {
+                            task.completed = change.completed
+                            if (change.completed) task.completedOn = change.completedOn
+                            else delete task.completedOn
+                        }
                         board.revision++
                     } else throw 'invalid'
                     if (fixture.lost) {

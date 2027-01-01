@@ -2,6 +2,7 @@ import { t } from '../../localization'
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { ProjectBoard, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
+import { isSingleTaskChange } from './desktop-board'
 import { applyProjectTodoCommand, localProjectTodos, withCompletionDate } from './local-project-todos'
 import { conflictNotice, isTodoReorder, type ProjectTodosSync } from './project-todos-sync'
 
@@ -105,17 +106,19 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
                 (command.type === 'task.create' || (local && command.type === 'task.edit'))
             const desktop = local && space ? sync.desktopBoard : undefined
             if (local && !desktop) command = withCompletionDate(command)
-            const previewCompletion = local && command.type === 'task.complete' && currentView !== 'agenda'
-            if ((local && isTodoReorder(command)) || (!desktop && previewCompletion) || calendarPreview) {
+            const single = desktop && isSingleTaskChange(command)
+            const shouldPreview =
+                (local && command.type === 'task.complete' && currentView !== 'agenda') || calendarPreview
+            if ((local && isTodoReorder(command)) || (!single && shouldPreview)) {
                 const projects = structuredClone(base.projects)
                 if (applyProjectTodoCommand(projects, command)) preview.value = { base, projects }
             }
             const result =
-                desktop && space && command.type === 'task.complete'
+                desktop && space && single
                     ? await desktop.saveInSpace(space, base.revision, command, crypto.randomUUID(), sameSession, {
                           base,
                           preview: (projects) => {
-                              if (previewCompletion) preview.value = { base, projects }
+                              if (shouldPreview) preview.value = { base, projects }
                           },
                       })
                     : await target.save(base.revision, command)

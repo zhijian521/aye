@@ -13,6 +13,16 @@ fn local(db: &mut Connection) -> Value {
 #[test]
 #[ignore = "manual release benchmark using isolated SQLite files"]
 fn benchmark_task_completion() {
+    benchmark_task_writes(false);
+}
+
+#[test]
+#[ignore = "manual release benchmark using isolated SQLite files"]
+fn benchmark_task_edit() {
+    benchmark_task_writes(true);
+}
+
+fn benchmark_task_writes(edit: bool) {
     const WARMUP: usize = 5;
     const RUNS: usize = WARMUP + 40;
     fn timings(mut values: Vec<u128>) -> String {
@@ -61,17 +71,24 @@ fn benchmark_task_completion() {
                         elapsed
                     };
                     let mut next = board;
-                    let done = i % 2 == 0;
-                    let mut command = json!({"type":"task.complete","projectId":next["projects"][0]["id"],
-                    "id":next["projects"][0]["tasks"][0]["id"],"completed":done});
+                    let project = next["projects"][0]["id"].clone();
                     let task = &mut next["projects"][0]["tasks"][0];
-                    task["completed"] = json!(done);
-                    if done {
-                        command["completedOn"] = json!("2026-12-19");
-                        task["completedOn"] = command["completedOn"].clone();
+                    let command = if edit {
+                        task["title"] = json!(if i % 2 == 0 { "修改" } else { "初稿" });
+                        edit_command(&project, task)
                     } else {
-                        task.as_object_mut().unwrap().remove("completedOn");
-                    }
+                        let done = i % 2 == 0;
+                        let mut command = json!({"type":"task.complete","projectId":project,
+                            "id":task["id"],"completed":done});
+                        task["completed"] = json!(done);
+                        if done {
+                            command["completedOn"] = json!("2026-12-19");
+                            task["completedOn"] = command["completedOn"].clone();
+                        } else {
+                            task.as_object_mut().unwrap().remove("completedOn");
+                        }
+                        command
+                    };
                     next["revision"] = json!(5 + i);
                     let mut req = json!({"op":"save","lease":space["lease"],"command":command,
                     "expected":4+i,"operation":uuid()});
@@ -108,6 +125,133 @@ fn benchmark_task_completion() {
             }
         }
     }
+}
+
+fn edit_command(project: &Value, task: &Value) -> Value {
+    json!({"type":"task.edit","projectId":project,"id":task["id"],
+        "title":task["title"],"description":task["description"],"dueDate":task["dueDate"]})
+}
+
+#[test]
+fn single_edit_preserves_plan_and_replays_once_after_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("edit.db");
+    let mut db = open(&path).unwrap();
+    let select = json!({"op":"select","mode":"account"});
+    let space = execute(&mut db, &select, Some("user")).unwrap();
+    let key = text(&space["id"]).unwrap();
+    let mut board = sample();
+    board["lastSync"] = json!({"localRevision":2,"cloudRevision":3});
+    board::write(&db, key, &board).unwrap();
+    let project = &board["projects"][0];
+    let base = project["tasks"][0].clone();
+    let mut command = edit_command(&project["id"], &base);
+    command["dueDate"] = Value::Null;
+    let mut save = json!({"op":"save","lease":space["lease"],"expected":4,"operation":uuid(),"command":command});
+    db.execute_batch("CREATE TEMP TRIGGER fail_receipt BEFORE INSERT ON operation_results BEGIN SELECT RAISE(ABORT,'failed'); END;").unwrap();
+    assert!(execute(&mut db, &save, None).is_err());
+    assert_eq!(board::read(&db, key).unwrap(), board);
+    db.execute_batch("DROP TRIGGER fail_receipt").unwrap();
+    assert_eq!(execute(&mut db, &save, None).unwrap(), true);
+    board["revision"] = json!(5);
+    board["projects"][0]["tasks"][0]["dueDate"] = Value::Null;
+    drop(db);
+
+    let mut db = open(&path).unwrap();
+    local(&mut db);
+    let lease = execute(&mut db, &select, Some("user")).unwrap()["lease"].clone();
+    assert_eq!(execute(&mut db, &save, None), Err(Error::Changed));
+    save["lease"] = lease.clone();
+    assert_eq!(execute(&mut db, &save, None).unwrap(), true);
+    save["command"]["title"] = json!("其他修改");
+    assert_eq!(execute(&mut db, &save, None), Err(Error::Conflict));
+    save["operation"] = json!(uuid());
+    assert_eq!(execute(&mut db, &save, None), Err(Error::Conflict));
+    assert_eq!(board::read(&db, key).unwrap(), board);
+    let queued = execute(&mut db, &json!({"op":"queue","lease":lease}), None).unwrap();
+    assert_eq!(queued["body"], json!({"base":base,"command":command}));
+    assert_eq!(queued["revision"], 5);
+    for table in ["pending", "operation_results"] {
+        assert_eq!(
+            db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+    }
+}
+
+#[test]
+fn single_edit_replaces_and_clears_plan_without_reopening_task() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let lease = local(&mut db);
+    let mut board = sample();
+    board::write(&db, "guest", &board).unwrap();
+    let project = &board["projects"][0];
+    let mut cmd = edit_command(&project["id"], &project["tasks"][1]);
+    cmd["destinationProjectId"] = project["id"].clone();
+    cmd["title"] = json!("已校对");
+    cmd["description"] = json!("完成说明");
+    cmd["dueDate"] = json!("2028-02-29");
+    for plan in [
+        json!({"checklist":[{"id":uuid(),"title":"复核","completed":false}],"link":null}),
+        Value::Null,
+    ] {
+        cmd["plan"] = plan.clone();
+        let save = json!({"op":"save","lease":lease,"operation":uuid(),"expected":board["revision"],"command":cmd});
+        let before = db.total_changes();
+        assert_eq!(execute(&mut db, &save, None).unwrap(), true);
+        assert_eq!(db.total_changes() - before, 3);
+        board["revision"] = json!(number(&board["revision"]).unwrap() + 1);
+        let task = &mut board["projects"][0]["tasks"][1];
+        for field in ["title", "description", "dueDate"] {
+            task[field] = cmd[field].clone();
+        }
+        if plan.is_null() {
+            task.as_object_mut().unwrap().remove("plan");
+        } else {
+            task["plan"] = plan;
+        }
+        assert_eq!(board::read(&db, "guest").unwrap(), board);
+    }
+}
+
+#[test]
+fn single_edit_rejects_invalid_fields_moves_and_no_change() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let lease = local(&mut db);
+    let board = sample();
+    board::write(&db, "guest", &board).unwrap();
+    let project = &board["projects"][0];
+    let mut save = json!({"op":"save","lease":lease,"expected":4,"operation":uuid(),
+        "command":edit_command(&project["id"], &project["tasks"][0])});
+    assert_eq!(execute(&mut db, &save, None), Err(Error::Conflict));
+    save["command"]["title"] = json!("改名");
+    let before = db.total_changes();
+    for (key, value) in [
+        ("title", json!(" ")),
+        ("description", Value::Null),
+        ("completed", json!(true)),
+        ("dueDate", json!("2027-02-29")),
+        ("destinationProjectId", board["projects"][1]["id"].clone()),
+        ("plan", json!({"checklist":[],"link":"javascript:bad"})),
+        (
+            "plan",
+            json!({"checklist":[{"id":"a","title":"步骤","completed":true,"extra":true}],"link":null}),
+        ),
+    ] {
+        let mut invalid = save.clone();
+        invalid["command"][key] = value;
+        assert_eq!(
+            execute(&mut db, &invalid, None),
+            Err(Error::Invalid),
+            "{key}"
+        );
+    }
+    save["command"].as_object_mut().unwrap().remove("dueDate");
+    assert_eq!(execute(&mut db, &save, None), Err(Error::Invalid));
+    assert_eq!(db.total_changes(), before);
+    assert_eq!(board::read(&db, "guest").unwrap(), board);
 }
 
 #[test]

@@ -1,9 +1,9 @@
-import type { ProjectBoard, ProjectTodoCommand } from '../../contracts/project-todos'
+import type { ProjectBoard, ProjectTask, ProjectTodoCommand } from '../../contracts/project-todos'
 import type { WorkItem, ToolCall } from '../../contracts/workbench-tools'
 import type { Space } from '../../shared/workspace'
 import type { ProjectTodosSync } from './project-todos-sync'
 import { withCompletionDate } from './local-project-todos'
-import { inboxProjectId, projectDisplayName, editTaskCommand } from './task-planning'
+import { inboxProjectId, projectDisplayName, editTaskCommand, sameTaskPlan } from './task-planning'
 import { validDate } from '../../shared/calendar-date'
 
 function checkDate(value: unknown) {
@@ -34,6 +34,7 @@ export async function prepareTodoActions(
     const { name, args } = call
     let items: WorkItem[]
     let command: (item: WorkItem) => ProjectTodoCommand
+    let approved: ProjectTask | undefined
     if (name === 'create_tasks') {
         if (!Array.isArray(args.tasks) || !args.tasks.length || args.tasks.length > 10) throw new Error()
         items = args.tasks.map((value) => {
@@ -59,6 +60,7 @@ export async function prepareTodoActions(
         const project = active.find((p) => p.id === args.projectId)
         const task = project?.tasks.find((t) => t.id === args.taskId)
         if (!project || !task || task.completed) throw new Error()
+        approved = task
         const projectId = project.id
         if (name === 'complete_task') {
             items = [row('complete', projectId, task.id, task.title, task.dueDate ?? '')]
@@ -83,14 +85,14 @@ export async function prepareTodoActions(
             throw new Error()
         const change = command(item)
         try {
-            // 单条完成复用审批快照。原生事务核对租约和版本，冲突时再读清单。
+            // 完成和改期复用审批快照。批量新建仍逐项读取最新清单。
             const result = await desktopBoard!.saveInSpace(
                 space,
                 revision,
                 change,
                 item.operation,
                 valid,
-                change.type === 'task.complete' ? { base: board } : undefined,
+                change.type === 'task.create' ? undefined : { base: board },
             )
             if (result.status === 'conflict') {
                 item.status = 'conflict'
@@ -100,22 +102,33 @@ export async function prepareTodoActions(
             revision = result.board.revision
             item.status = changed && space.owner && space.settings.todos ? 'pending' : 'saved'
         } catch {
-            const fresh = valid() ? await workspace!.run<ProjectBoard>('board', {}, space) : undefined
+            const fresh = valid()
+                ? await workspace!.run<ProjectBoard>('board', {}, space).catch(() => undefined)
+                : undefined
             if (!fresh || !valid()) {
                 item.status = 'uncertain'
                 return
             }
             const task = fresh.projects.find((p) => p.id === item.projectId)?.tasks.find((t) => t.id === item.id)
-            const saved =
-                task &&
-                (change.type === 'task.complete'
-                    ? fresh.revision === revision + 1 && task.completed && task.completedOn === change.completedOn
-                    : task.title === item.title.trim() && task.dueDate === (item.date || null))
+            const next = fresh.revision === revision + 1
+            let saved = false
+            if (task && change.type === 'task.create') {
+                saved = task.title === item.title.trim() && task.dueDate === (item.date || null)
+            } else if (task && next && change.type === 'task.complete') {
+                saved = task.completed && task.completedOn === change.completedOn
+            } else if (task && next && change.type === 'task.edit' && approved) {
+                saved =
+                    !task.completed &&
+                    task.title === change.title &&
+                    task.description === change.description &&
+                    task.dueDate === change.dueDate &&
+                    sameTaskPlan(task.plan, approved.plan)
+            }
             if (saved) {
                 workspace!.changed.value++
                 workspace!.edited.value++
                 item.status = space.owner && space.settings.todos ? 'pending' : 'saved'
-                if (fresh.revision === revision + 1) revision = fresh.revision
+                if (next) revision = fresh.revision
             } else item.status = fresh.revision === revision ? 'failed' : 'conflict'
         }
     }

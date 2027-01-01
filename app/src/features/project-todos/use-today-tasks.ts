@@ -3,13 +3,13 @@ import type { Ref } from 'vue'
 
 import { t } from '../../localization'
 import type { ProjectTodosSync } from './project-todos-sync'
-import { inboxProjectId, localDate, useTaskClock } from './task-planning'
+import { inboxProjectId, localDate, provideTaskClock } from './task-planning'
 import { todayTaskRows } from './todo-queries'
 import { useProjectBoard } from './use-project-board'
 
-export function useTodayTasks(sync: ProjectTodosSync, active: Readonly<Ref<boolean>>) {
+export function useTodayTasks(sync: ProjectTodosSync, active: Readonly<Ref<boolean>>, time: Readonly<Ref<number>>) {
     const { visibleProjects, loadError, board, loading, busy, load, save, state } = useProjectBoard(sync, () => 'home')
-    const now = useTaskClock()
+    const now = provideTaskClock(time)
     let entering: Promise<void> | undefined
     watch(active, (visible) => {
         entering = visible ? load() : undefined

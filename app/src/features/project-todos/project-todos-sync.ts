@@ -167,12 +167,17 @@ export function createProjectTodosSync(
     const transfer =
         workspace &&
         desktopBoard &&
-        createTransfer(workspace, desktopBoard.ready, () => {
-            const space = workspace.current.value
-            const auth = connection.value
-            if (auth && auth.owner === space?.owner && space.settings.todos && !space.settings.paused)
-                return exchange?.(auth.session)
-        })
+        createTransfer(
+            workspace,
+            desktopBoard.ready,
+            () => {
+                const space = workspace.current.value
+                const auth = connection.value
+                if (auth && auth.owner === space?.owner && space.settings.todos && !space.settings.paused)
+                    return exchange?.(auth.session)
+            },
+            desktopBoard.invalidateDate,
+        )
     if (workspace && transfer) {
         watch(
             [
@@ -189,12 +194,6 @@ export function createProjectTodosSync(
             { immediate: true, flush: 'sync' },
         )
         watch(workspace.edited, () => transfer.schedule())
-        watch(transfer.lastSuccess, (time) => {
-            if (time && !transfer.busy.value)
-                void desktopBoard!.checkDate(true).catch((error) => {
-                    if (transfer.lastSuccess.value === time) workspace.problem.value = errorMessage(error)
-                })
-        })
     }
     const state = shallowRef<SyncState>({ kind: 'local' })
     const choosing = ref(false)
@@ -365,13 +364,18 @@ export function createProjectTodosSync(
     }
 
     async function poll(reconnected = false) {
-        if (desktopBoard) {
+        if (desktopBoard && workspace && transfer) {
+            const space = workspace.current.value
+            if (!space) return
+            const session = connection.value
+            const current = () => workspace.current.value === space && connection.value === session
             try {
-                await desktopBoard.checkDate()
-                if (reconnected) await transfer?.reconnect()
-                else await transfer?.run()
+                await desktopBoard.checkDate(space)
+                if (!current()) return
+                if (reconnected) await transfer.reconnect()
+                else if (!transfer.busy.value) await transfer.run()
             } catch (error) {
-                if (workspace) workspace.problem.value = errorMessage(error)
+                if (current()) workspace.problem.value = errorMessage(error)
             }
             return
         }

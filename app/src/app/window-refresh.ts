@@ -9,6 +9,8 @@ export function useWindowRefresh(
     let inTray = false
     let visible = !document.hidden
     let timer: number | undefined
+    let wakeTimer: number | undefined
+    let reconnected = false
     let unlisten: Promise<(() => void) | undefined> | undefined
     let restoredAt = -Infinity
 
@@ -16,28 +18,43 @@ export function useWindowRefresh(
         window.clearInterval(timer)
         if (visible || desktop) timer = window.setInterval(() => refresh(visible ? 'timer' : 'background'), 30_000)
     }
+    function wake() {
+        if (wakeTimer !== undefined) return
+        // Tray, focus, visibility and network events can arrive in separate tasks on the same restore.
+        window.clearInterval(timer)
+        wakeTimer = window.setTimeout(() => {
+            wakeTimer = undefined
+            schedule()
+            const online = reconnected
+            reconnected = false
+            if (online || visible) refresh(online ? 'online' : 'resume')
+        }, 32)
+    }
     function visibility() {
         const next = !inTray && !document.hidden
         if (visible === next) return
         visible = next
-        schedule()
         if (visible) {
             restoredAt = performance.now()
-            refresh('resume')
-        }
+            wake()
+        } else schedule()
+    }
+    function pageShow(event: PageTransitionEvent) {
+        if (!event.persisted) return
+        visibility()
+        if (visible) wake()
     }
     function focus() {
         // The same restore may produce both visibility and focus, in either order.
         if (!visible || performance.now() - restoredAt < 250) return
-        schedule()
-        refresh('resume')
+        wake()
     }
     function blur() {
         restoredAt = -Infinity
     }
     function online() {
-        schedule()
-        refresh('online')
+        reconnected = true
+        wake()
     }
 
     onMounted(() => {
@@ -49,15 +66,18 @@ export function useWindowRefresh(
         window.addEventListener('focus', focus)
         window.addEventListener('blur', blur)
         window.addEventListener('online', online)
+        window.addEventListener('pageshow', pageShow)
         document.addEventListener('visibilitychange', visibility)
         schedule()
     })
     onUnmounted(() => {
         window.clearInterval(timer)
+        window.clearTimeout(wakeTimer)
         void unlisten?.then((stop) => stop?.())
         window.removeEventListener('focus', focus)
         window.removeEventListener('blur', blur)
         window.removeEventListener('online', online)
+        window.removeEventListener('pageshow', pageShow)
         document.removeEventListener('visibilitychange', visibility)
     })
 }

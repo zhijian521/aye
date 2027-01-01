@@ -638,8 +638,10 @@ useWindowRefresh(desktop, (reason) => {
     if (foreground || workspace) void projectSync.poll(reason === 'online')
     if (foreground || habitSync.session.value) void habitSync.refresh()
     void pollBookmarks(!foreground)
-    if (reason === 'resume' || reason === 'online') refreshNotes()
-    if (reason === 'resume') void reminders.tick()
+    if (reason === 'resume' || reason === 'online') {
+        void reminders.tick()
+        refreshNotes()
+    }
 })
 
 onMounted(() => {

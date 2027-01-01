@@ -46,7 +46,6 @@ export function createDesktopBoard(workspace: Workspace) {
         workspace.changed.value++
         workspace.edited.value++
     }
-    let checked = ''
     async function writeHistory(fields: { scope: TodoArchiveScope } | { id: string }, expected: number | undefined) {
         if (expected === undefined) throw new Error(t('syncSettings.listChanged'))
         const space = await ready()
@@ -80,20 +79,32 @@ export function createDesktopBoard(workspace: Workspace) {
         if (archived) modified()
         return archived
     }
-    async function checkDate(force = false) {
-        const space = await ready()
-        const key = space.lease + new Date().toISOString().slice(0, 10)
-        if (!force && checked === key) return
+    let daily: { space: Space; day: string; task: Promise<void> } | undefined
+    function invalidateDate() {
+        daily = undefined
+    }
+    function checkDate(space: Space) {
+        const day = new Date().toISOString().slice(0, 10)
+        if (daily?.space === space && daily.day === day) return daily.task
+        const task = maintain(space).catch((error) => {
+            if (daily?.task === task) invalidateDate()
+            throw error
+        })
+        daily = { space, day, task }
+        return task
+    }
+    async function maintain(space: Space) {
         while ((await archiveDue(space)) === 100) {
             /* Commit large backlogs in batches. */
         }
-        checked = key
         if (space.settings.automaticBackup) {
             try {
                 await workspace.run('maintain', {}, space)
             } catch (cause) {
-                if (space === workspace.current.value)
+                if (space === workspace.current.value) {
+                    invalidateDate()
                     workspace.problem.value = cause instanceof Error ? cause.message : t('todos.localWriteFailed')
+                }
             }
         }
     }
@@ -138,15 +149,37 @@ export function createDesktopBoard(workspace: Workspace) {
         }
         return result
     }
+    let reading: { space: Space; change: number; task: Promise<ProjectBoard> } | undefined
     const api: ProjectTodosApi = {
         async load() {
             const space = await ready()
-            await checkDate()
-            return workspace.run<ProjectBoard>('board', {}, space)
+            await checkDate(space)
+            const change = workspace.changed.value
+            if (reading?.space === space && reading.change === change) return reading.task
+            const task = workspace.run<ProjectBoard>('board', {}, space)
+            reading = { space, change, task }
+            try {
+                return await task
+            } finally {
+                if (reading?.task === task) reading = undefined
+            }
         },
         async save(revision, command) {
             return saveInSpace(await ready(), revision, command, crypto.randomUUID(), () => true)
         },
     }
-    return { api, saveInSpace, completed, signIn, ready, list, stats, detail, archive, restore, checkDate }
+    return {
+        api,
+        saveInSpace,
+        completed,
+        signIn,
+        ready,
+        list,
+        stats,
+        detail,
+        archive,
+        restore,
+        checkDate,
+        invalidateDate,
+    }
 }

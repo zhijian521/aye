@@ -1,5 +1,5 @@
 import { t } from '../../localization'
-import { onMounted, onUnmounted, shallowRef } from 'vue'
+import { inject, onScopeDispose, provide, shallowRef, watch, type InjectionKey, type Ref } from 'vue'
 import { localDate, offsetDay } from '../../shared/calendar-date'
 
 import type { ProjectTask, ProjectTodoCommand, TaskPlan, TodoProject } from '../../contracts/project-todos'
@@ -21,20 +21,35 @@ export function todayTaskSection(task: ProjectTask, today: string) {
     if (date === today) return 'scheduled'
 }
 
-export function useTaskClock() {
+const taskClock: InjectionKey<Ref<Date>> = Symbol('taskClock')
+
+export function provideTaskClock(time: Readonly<Ref<number>>) {
     const now = shallowRef(new Date())
-    const update = () => {
-        now.value = new Date()
+    let timer: ReturnType<typeof setTimeout>
+    function update() {
+        clearTimeout(timer)
+        const date = new Date()
+        now.value = date
+        const midnight = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
+        timer = setTimeout(update, midnight.getTime() - date.getTime() + 50)
     }
-    let timer: ReturnType<typeof setInterval>
-    onMounted(() => {
-        timer = setInterval(update, 30_000)
-        window.addEventListener('focus', update)
-    })
-    onUnmounted(() => {
-        clearInterval(timer)
-        window.removeEventListener('focus', update)
-    })
+    // Update habit progress before the reminder scheduler checks which sources are still due.
+    watch(
+        () => {
+            const date = new Date(time.value)
+            return localDate(date) + '/' + date.getHours() + '/' + date.getTimezoneOffset()
+        },
+        update,
+        { immediate: true, flush: 'sync' },
+    )
+    onScopeDispose(() => clearTimeout(timer))
+    provide(taskClock, now)
+    return now
+}
+
+export function useTaskClock() {
+    const now = inject(taskClock)!
+    now.value = new Date()
     return now
 }
 

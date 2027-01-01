@@ -17,16 +17,18 @@ const alerts = (page: Page) => page.locator('.workspace-alarm-notice')
 
 test(
     'tray pauses passive checks, keeps alarms running and resumes once with or without focus',
-    { tag: ['@shell', '@reminders', '@home-notes', '@bookmarks', '@habits'] },
+    { tag: ['@shell', '@reminders', '@home-notes', '@bookmarks', '@habits', '@home-tasks', '@todos.sync'] },
     async ({ page }) => {
         await page.addInitScript(() => {
             const objects = new Map<string, unknown>()
             const reads: string[] = []
+            const maintenance: string[] = []
             const listeners: unknown[] = []
             Object.assign(window, {
                 isTauri: true,
                 testWorkspace: true,
                 trayReads: reads,
+                maintenance,
                 __TAURI_INTERNALS__: {
                     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
                     transformCallback: (fn: unknown) => listeners.push(fn) - 1,
@@ -46,7 +48,27 @@ test(
                         if (name !== 'workspace_data') return false
                         const { op, kind, version, data } = args.request
                         if (op === 'select') return { id: 'guest', lease: 'local', owner: null, settings: {} }
-                        if (op === 'board') return { revision: 1, projects: [] }
+                        if (op === 'archive' || op === 'maintain') maintenance.push(op)
+                        if (op === 'board')
+                            return {
+                                revision: 1,
+                                projects: [
+                                    {
+                                        id: 'p',
+                                        title: '计划',
+                                        archived: false,
+                                        tasks: [
+                                            {
+                                                id: 't',
+                                                title: '明日核对',
+                                                description: '',
+                                                dueDate: '2027-05-02',
+                                                completed: false,
+                                            },
+                                        ],
+                                    },
+                                ],
+                            }
                         if (op === 'readObject') {
                             if (['notes', 'habits', 'bookmarks'].includes(kind)) reads.push(kind)
                             return objects.get(kind) ?? null
@@ -95,6 +117,28 @@ test(
         await expect
             .poll(reads)
             .toEqual(['bookmarks', 'bookmarks', 'bookmarks', 'habits', 'habits', 'habits', 'notes', 'notes'])
+        const task = page.getByRole('region', { name: '今天待办' }).getByText('明日核对')
+        await expect(task).toHaveCount(0)
+        const checks = () => page.evaluate(() => Reflect.get(window, 'maintenance').slice())
+        await page.evaluate(() => Reflect.get(window, 'maintenance').splice(0))
+        await tray(true)
+        await page.clock.setSystemTime(new Date('2027-05-01T16:01:00Z'))
+        await tray(false)
+        await expect(task).toBeVisible({ timeout: 2000 })
+        expect(await checks()).toEqual([])
+        for (const onlineFirst of [false, true]) {
+            await tray(true)
+            await page.clock.setSystemTime(new Date('2027-05-02T00:01:00Z'))
+            await page.evaluate((onlineFirst) => {
+                Reflect.get(window, 'trayReads').splice(0)
+                if (onlineFirst) window.dispatchEvent(new Event('online'))
+                Reflect.get(window, 'trayListener')({ payload: false })
+                window.dispatchEvent(new Event('focus'))
+                if (!onlineFirst) window.dispatchEvent(new Event('online'))
+            }, onlineFirst)
+            await expect.poll(reads).toEqual(['bookmarks', 'habits', 'notes'])
+            expect(await checks()).toEqual(['archive', 'maintain'])
+        }
     },
 )
 
@@ -700,8 +744,12 @@ test(
         await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '1 / 1 次')
         await nav(page, '闹钟提醒').click()
         await expect(center(page).getByRole('article')).toHaveCount(0)
-        await page.clock.fastForward(24 * 3600_000)
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        // No intervening timer or focus event. Yesterday's completed habit is due again.
+        await page.clock.setSystemTime(new Date('2027-05-02T04:02:01Z'))
+        await page.evaluate(() => {
+            window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+            window.dispatchEvent(new Event('online'))
+        })
         await expect(alerts(page).getByRole('status')).toContainText('散步')
         await expect(center(page).getByRole('article').filter({ hasText: '散步' })).toHaveClass(/\bhabit\b/)
     },

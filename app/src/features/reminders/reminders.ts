@@ -348,7 +348,7 @@ export function createReminders({ storage, sources, device, navigate, activity }
                         games.some((x) => x.game === a) ? { ...a, enabled: false, later: undefined } : a,
                     ),
                 )
-                recent.push(...games.filter((x) => x.at! >= now.value - grace || x.game!.at >= now.value))
+                recent.push(...games)
             }
         } catch {
             if (scope === activeScope) issue.value = t('reminders.writeFailed')
@@ -356,7 +356,11 @@ export function createReminders({ storage, sources, device, navigate, activity }
             activeScope.checking = false
             if (recent.length && scope === activeScope && storage.ready.value && prefs.value.enabled) {
                 // 落盘期间可能已经完成待办、打卡或改期，通知前再核对当前来源。
+                const deliveredAt = Date.now()
                 const valid = recent.filter((item) => {
+                    if (item.at === undefined) return false
+                    const scheduled = item.game?.at ?? item.at + (item.later ? 0 : item.rule.lead * minute)
+                    if (item.at < deliveredAt - grace && scheduled < deliveredAt) return false
                     if (item.game) return true
                     const { rule } = item
                     return (

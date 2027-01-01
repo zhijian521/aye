@@ -816,7 +816,7 @@ export function createWorkspacePages({
         computed(() => (workspace ? workspace.current.value?.id : (account.workspaceOwner.value ?? 'guest'))),
         () => projectSync.messages.show(t('home.preferenceSaveFailed'), { tone: 'warning' }),
     )
-    const homeTasks = useTodayTasks(projectSync, homeActive)
+    const homeTasks = useTodayTasks(projectSync, homeActive, alarms.now)
     const { bookmarks, shortcutSettings, bookmarkIcons, workbenchSync } = useWorkbenchSync(
         workspace,
         projectSync.session,

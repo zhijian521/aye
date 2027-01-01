@@ -360,6 +360,156 @@ test(
 )
 
 test(
+    'concurrent wake and page loads share daily work and one current board',
+    { tag: ['@logic', '@todos.sync'] },
+    async () => {
+        const calls: string[] = []
+        const batches = [100, 1]
+        let fail = true
+        const workspace = createWorkspace(async <T>({ op }: Record<string, unknown>) => {
+            calls.push(String(op))
+            if (op === 'archive' && fail) throw new Error('busy')
+            if (op === 'archive') return (batches.shift() ?? 0) as T
+            if (op === 'board') return structuredClone(contract.initial) as T
+            return 0 as T
+        })
+        workspace.current.value = { id: 'guest', owner: null, lease: 'one', settings: { automaticBackup: true } }
+        const board = createDesktopBoard(workspace)
+        await expect(board.api.load()).rejects.toThrow('busy')
+        fail = false
+        const [home, list] = await Promise.all([
+            board.api.load(),
+            board.api.load(),
+            board.checkDate(workspace.current.value),
+        ])
+        expect(calls).toEqual(['archive', 'archive', 'archive', 'maintain', 'board'])
+        expect(home).toBe(list)
+        expect(workspace.changed.value).toBe(2)
+        await board.api.load()
+        expect(calls.slice(5)).toEqual(['board'])
+    },
+)
+
+test(
+    'a closed calendar cannot replace the next home read after a board change',
+    { tag: ['@logic', '@todos.sync', '@home-tasks', '@calendar'] },
+    async () => {
+        const { createProjectTodosSync } = await import('../../app/src/features/project-todos/project-todos-sync')
+        const { useProjectBoard } = await import('../../app/src/features/project-todos/use-project-board')
+        const { effectScope, shallowRef } = await import('vue')
+        const reads: ((revision: number) => void)[] = []
+        let checks = 0
+        let changed = false
+        const workspace = createWorkspace(async <T>({ op }: Record<string, unknown>) => {
+            if (op === 'board')
+                return new Promise<T>((resolve) => reads.push((revision) => resolve({ revision, projects: [] } as T)))
+            if (op === 'archive') checks++
+            if (op === 'receive') return { changed } as T
+            if (op === 'queue') return null as T
+            return 0 as T
+        })
+        workspace.current.value = { id: 'one', lease: 'one', owner: 'alice', settings: { todos: true } }
+        const scope = effectScope()
+        const sync = scope.run(() =>
+            createProjectTodosSync(
+                shallowRef({ owner: 'alice', session: 1 }),
+                {} as never,
+                {} as never,
+                workspace,
+                () => ({
+                    async send() {
+                        throw new Error('unexpected write')
+                    },
+                    async pull() {
+                        return { status: 'ready', through: 1, entries: [], next: null }
+                    },
+                }),
+            ),
+        )!
+        try {
+            const home = scope.run(() => useProjectBoard(sync, () => 'home'))!
+            await expect.poll(() => reads.length).toBe(1)
+            reads[0](1)
+            await expect.poll(() => home.board.value?.revision).toBe(1)
+            await sync.poll()
+            const calendar = scope.run(() => effectScope())!
+            const view = calendar.run(() => useProjectBoard(sync, () => 'calendar'))!
+            await expect.poll(() => reads.length).toBe(2)
+            expect(checks).toBe(1)
+            calendar.stop()
+            changed = true
+            await sync.poll()
+            await expect.poll(() => reads.length).toBe(3)
+            expect(checks).toBe(2)
+            reads[1](1)
+            await expect.poll(() => view.loading.value).toBe(false)
+            reads[2](2)
+            await expect.poll(() => home.loading.value).toBe(false)
+            expect(home.board.value?.revision).toBe(2)
+        } finally {
+            scope.stop()
+            sync.transfer!.reset()
+        }
+    },
+)
+
+test(
+    'a wake that finishes after a service switch cannot report the old error or poll the new service',
+    { tag: ['@logic', '@todos.sync'] },
+    async () => {
+        const { createProjectTodosSync } = await import('../../app/src/features/project-todos/project-todos-sync')
+        const { effectScope, shallowRef } = await import('vue')
+        const connection = shallowRef({ owner: 'old', session: 1 })
+        let reject!: (error: Error) => void
+        const blocked = new Promise<never>((_, fail) => {
+            reject = fail
+        })
+        const calls: string[] = []
+        const workspace = createWorkspace(async <T>({ op, lease }: Record<string, unknown>) => {
+            calls.push(lease + '/' + String(op))
+            if (op === 'archive' && lease === 'old') return blocked
+            if (op === 'queue') return null as T
+            if (op === 'receive') return { changed: false } as T
+            return 0 as T
+        })
+        const space = (id: string) => ({ id, lease: id, owner: id, settings: { todos: true, automaticBackup: true } })
+        workspace.current.value = space('old')
+        const scope = effectScope()
+        const sync = scope.run(() =>
+            createProjectTodosSync(connection, {} as never, {} as never, workspace, () => ({
+                async send() {
+                    throw new Error('unexpected write')
+                },
+                async pull() {
+                    return { status: 'ready', through: 1, entries: [], next: null }
+                },
+            })),
+        )!
+        try {
+            const old = sync.poll(true)
+            await expect.poll(() => calls).toContain('old/archive')
+            connection.value = { owner: 'new', session: 2 }
+            workspace.current.value = space('new')
+            await sync.poll(true)
+            reject(new Error('stale'))
+            await old
+            expect(workspace.problem.value).toBe('')
+            expect(calls).toEqual([
+                'old/archive',
+                'new/archive',
+                'new/maintain',
+                'new/queue',
+                'new/cursor',
+                'new/receive',
+            ])
+        } finally {
+            scope.stop()
+            sync.transfer!.reset()
+        }
+    },
+)
+
+test(
     'only reconnect bypasses network backoff and retries the original operation',
     { tag: ['@logic', '@todos.sync'] },
     async () => {

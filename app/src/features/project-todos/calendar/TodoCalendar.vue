@@ -5,7 +5,7 @@ import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
 import { reminderKey } from '../../../shared/reminders'
 import { AlarmClockIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../../ui/icons'
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../../contracts/project-todos'
 import {
@@ -19,7 +19,7 @@ import {
     Switch,
 } from '../../../ui'
 import type { MessageQueue } from '../../../ui'
-import { localDate, rescheduleTaskCommand } from '../task-planning'
+import { localDate, rescheduleTaskCommand, useTaskClock } from '../task-planning'
 import CalendarDateDropTarget from './CalendarDateDropTarget.vue'
 import CalendarTaskList from './CalendarTaskList.vue'
 import { calendarLabels } from './calendar-labels'
@@ -88,7 +88,8 @@ const reminderDays = computed(
                 : [],
         ),
 )
-const today = ref(localDate())
+const now = useTaskClock()
+const today = computed(() => localDate(now.value))
 const selected = ref(today.value)
 const view = ref<CalendarView>('month')
 const root = useTemplateRef<HTMLElement>('root')
@@ -97,22 +98,6 @@ const listOpen = ref(false)
 const keyboardMove = ref<{ sourceDate: string; targetDate: string; projectId: string; taskId: string }>()
 const moveAnnouncement = ref('')
 const arrowDays = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 } as const
-let timer: ReturnType<typeof setTimeout>
-function updateToday() {
-    clearTimeout(timer)
-    const now = new Date()
-    today.value = localDate(now)
-    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-    timer = setTimeout(updateToday, midnight.getTime() - now.getTime() + 50)
-}
-onMounted(() => {
-    updateToday()
-    window.addEventListener('focus', updateToday)
-})
-onUnmounted(() => {
-    clearTimeout(timer)
-    window.removeEventListener('focus', updateToday)
-})
 
 const dateKeys = computed(() => daysInView(selected.value, view.value))
 const entries = computed(() => calendarEntries(props.projects))
@@ -172,7 +157,7 @@ function shiftPeriod(offset: number) {
         view.value === 'month' ? offsetMonth(selected.value, offset) : offsetDay(selected.value, 7 * offset)
 }
 function selectToday() {
-    updateToday()
+    now.value = new Date()
     selected.value = today.value
 }
 function add(date: string) {

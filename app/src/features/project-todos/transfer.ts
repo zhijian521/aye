@@ -5,7 +5,12 @@ import type { Workspace, Space } from '../../shared/workspace'
 
 import type { Exchange, ExchangeCursor, Outgoing } from '../../contracts/todo-exchange'
 
-export function createTransfer(workspace: Workspace, open: () => Promise<Space>, connect: () => Exchange | undefined) {
+export function createTransfer(
+    workspace: Workspace,
+    open: () => Promise<Space>,
+    connect: () => Exchange | undefined,
+    onPublish?: () => void,
+) {
     const busy = ref(false)
     const failure = ref('')
     const lastSuccess = ref(0)
@@ -89,7 +94,10 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
                         )
                         if (!valid()) return
                         if (result.cursor?.since === 0) workspace.historyIncomplete.value = true
-                        if (result.changed) workspace.changed.value++
+                        if (result.changed) {
+                            onPublish?.()
+                            workspace.changed.value++
+                        }
                         workspace.progress.value++
                         if (result.retry) {
                             again = true

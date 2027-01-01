@@ -1,5 +1,5 @@
 import { t } from '../../localization'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { ProjectBoard, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { isSingleTaskChange } from './desktop-board'
@@ -31,6 +31,11 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
     const busy = computed(() => loading.value || saving.value || sync.writing.value || !api.value || !board.value)
     let loadId = 0
     let writeId = 0
+    // Reads belong to this view. A pending save can still update the shared board after navigation.
+    onScopeDispose(() => {
+        ++loadId
+        loading.value = false
+    })
 
     async function load() {
         if (!isLocal.value) return

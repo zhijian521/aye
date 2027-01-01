@@ -4,6 +4,41 @@ import { minimumViewport } from './fixtures/desktop-viewport'
 import { mockIdleWorkspace } from './fixtures/account'
 
 test(
+    'calendar and agenda resume without focus and keep the selected day across midnight',
+    { tag: ['@calendar.dates', '@todo-agenda', '@shell'] },
+    async ({ page }) => {
+        const visible = (value: boolean) =>
+            page.evaluate((value) => {
+                Object.defineProperty(document, 'hidden', { configurable: true, value: !value })
+                document.dispatchEvent(new Event('visibilitychange'))
+            }, value)
+        await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+        await page.goto('/')
+        await page.getByRole('button', { name: '日历', exact: true }).click()
+        const day = (date: string) => page.locator(`[data-day="${date}"]`)
+        await day('2026-12-08').press('ArrowLeft')
+        const chosen = day('2026-12-07')
+        await expect(chosen).toBeFocused()
+        await visible(false)
+        await page.clock.setFixedTime(new Date(2026, 11, 9, 12))
+        await visible(true)
+        await expect(day('2026-12-09')).toHaveAttribute('aria-current', 'date', { timeout: 2000 })
+        await expect(chosen).toHaveAttribute('aria-pressed', 'true')
+        await expect(chosen).toBeFocused()
+        await day('2026-12-09').hover()
+        await page.getByRole('button', { name: '2026年12月9日 周三新增待办' }).click()
+        const form = page.getByRole('dialog', { name: '新增待办' })
+        await form.getByLabel('任务标题').fill('归还图书')
+        await form.getByRole('button', { name: '保存' }).click()
+        await page.getByRole('button', { name: '待办清单', exact: true }).click()
+        await expect(page.getByRole('region', { name: '最近', exact: true })).toContainText('归还图书')
+        await page.clock.setFixedTime(new Date(2026, 11, 10, 12))
+        await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+        await expect(page.locator('.is-overdue .agenda-detail time')).toHaveText('逾期 1 天', { timeout: 2000 })
+    },
+)
+
+test(
     'calendar and list share capture, edits, completion and the selected task date',
     { tag: '@todos.editor' },
     async ({ page }) => {

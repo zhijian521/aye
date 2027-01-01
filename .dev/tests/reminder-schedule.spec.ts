@@ -310,6 +310,40 @@ test('a delayed task move cannot reset a matching reminder in the next space', r
     }
 })
 
+test(
+    'a sleeping writer keeps only alarms still in the advance window after saving delivery',
+    reminderLogic,
+    async () => {
+        const now = Date.now
+        const before = new Date(2027, 4, 1, 12, 0).getTime()
+        Date.now = () => before
+        const client = reminderClient()
+        try {
+            const alarm: ReminderRule = {
+                ...evening,
+                kind: 'alarm',
+                id: 'advance',
+                target: '',
+                name: '出发',
+                lead: 10,
+                time: '12:10',
+            }
+            client.center.storage.data.value = { rules: [...client.center.storage.data.value.rules, alarm] }
+            const pending = client.center.tick()
+            Date.now = () => before + 6 * 60_000
+            client.release()
+            await pending
+            await client.center.tick()
+            expect(client.writes()).toBe(1)
+            expect(client.center.storage.data.value.sent).toHaveLength(2)
+            expect(client.center.fired.value.map((item) => item.name)).toEqual(['出发'])
+        } finally {
+            Date.now = now
+            client.stop()
+        }
+    },
+)
+
 test('a late delivery error stays in the old space and simultaneous wake events ring once', reminderLogic, async () => {
     const client = reminderClient()
     try {

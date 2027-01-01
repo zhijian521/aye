@@ -795,6 +795,113 @@ test(
     },
 )
 
+function linkedRules(count: number): ReminderRule[] {
+    return Array.from({ length: count }, (_, i) => ({
+        id: 'task:' + i,
+        kind: 'task',
+        target: String(i),
+        name: '',
+        date: '',
+        time: '14:01',
+        enabled: false,
+        zone: 'local',
+        repeat: 'once',
+        lead: 0,
+        start: 0,
+        weekdays: [],
+    }))
+}
+
+test(
+    'reminder capacity keeps the form and permits editing and removing at the limit',
+    { tag: '@reminders' },
+    async ({ page }) => {
+        const key = 'aye.workbench.reminders.v1'
+        const rules = linkedRules(499)
+        await page.goto('/')
+        await page.evaluate(({ key, rules }) => localStorage.setItem(key, JSON.stringify({ rules })), { key, rules })
+        await page.reload()
+        await nav(page, '闹钟提醒').click()
+        const form = page.getByRole('dialog')
+        const name = form.getByLabel('名称', { exact: true })
+        const save = form.getByRole('button', { name: '保存', exact: true })
+        const add = page.getByRole('button', { name: '新增闹钟' })
+        const stored = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).rules as ReminderRule[], key)
+        await add.click()
+        await name.fill('   ')
+        await save.click()
+        await center(page).getByRole('button', { name: '编辑 未命名闹钟' }).click()
+        await name.fill('满额修改')
+        await save.click()
+        await expect(form).toBeHidden()
+        const full = await stored()
+        expect(full).toHaveLength(500)
+        expect(full[499].name).toBe('满额修改')
+        const remove = center(page).getByRole('button', { name: '删除 满额修改' })
+        const top = await remove.evaluate((el) => el.getBoundingClientRect().top)
+        await add.click()
+        await name.fill('等待重试')
+        await save.click()
+        await expect(form.getByRole('alert')).toContainText('500')
+        await expect(name).toHaveValue('等待重试')
+        expect(await stored()).toEqual(full)
+        await name.press('Escape')
+        await expect(center(page).getByRole('alert')).toHaveCount(0)
+        expect(await remove.evaluate((el) => el.getBoundingClientRect().top)).toBe(top)
+        await remove.click()
+        await page.getByRole('button', { name: '确认删除' }).click()
+        await expect.poll(stored).toEqual(rules)
+        await add.click()
+        await name.fill('等待重试')
+        await save.click()
+        await expect(form).toBeHidden()
+        await page.reload()
+        await nav(page, '闹钟提醒').click()
+        await expect(center(page)).toContainText('等待重试')
+        expect(await stored()).toHaveLength(500)
+    },
+)
+
+test(
+    'deleting the last reminder clears its delivery and snooze after reload',
+    { tag: '@reminders' },
+    async ({ page }) => {
+        const key = 'aye.workbench.reminders.v1'
+        const rule: ReminderRule = {
+            ...linkedRules(1)[0],
+            kind: 'alarm',
+            target: '',
+            repeat: 'daily',
+            name: '末条闹钟',
+        }
+        await page.goto('/')
+        await page.evaluate(
+            ({ key, rule }) => {
+                localStorage.setItem(
+                    key,
+                    JSON.stringify({
+                        rules: [rule],
+                        sent: [{ id: rule.id, at: Date.now(), snooze: Date.now() + 60_000 }],
+                    }),
+                )
+            },
+            { key, rule },
+        )
+        await page.reload()
+        await nav(page, '闹钟提醒').click()
+        await center(page).getByRole('button', { name: '删除 末条闹钟' }).click()
+        await page.getByRole('button', { name: '确认删除' }).click()
+        await expect(center(page)).toContainText('暂无提醒')
+        await page.reload()
+        await nav(page, '闹钟提醒').click()
+        await expect(center(page)).toContainText('暂无提醒')
+        expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), key)).toEqual({
+            rules: [],
+            sent: [],
+        })
+    },
+)
+
 test(
     'desktop sync merges independent alarms and isolates delivery data and offline changes',
     { tag: ['@reminders', '@account.sync'] },
@@ -958,10 +1065,30 @@ test(
         await expect(center(page)).toContainText('云端新增')
         await expect(center(page)).toContainText('离线改名')
         expect(writes).toEqual([{ revision: 2, rules: [expect.objectContaining({ name: '离线改名' }), cloud[1]] }])
+        // 另一台设备填满剩余名额，本机离线新建一条。两端单独有效，合并首次超限。
+        await logout()
+        await page.getByRole('button', { name: '新增闹钟' }).press('Enter')
+        await page.getByLabel('名称', { exact: true }).fill('离线新增')
+        await page.getByRole('button', { name: '保存', exact: true }).click()
+        await expect(center(page)).toContainText('离线新增')
+        const offline = objects.get('alice/reminders')
+        cloud = [...cloud, ...linkedRules(498)]
+        revision++
+        await login('alice')
+        await expect(center(page).getByRole('alert')).toContainText('合并后超过 500 条')
+        expect(objects.get('alice/reminders')).toEqual(offline)
+        expect(writes).toHaveLength(1)
+        cloud = cloud.slice(0, -1)
+        revision++
+        await center(page).getByRole('button', { name: '重试', exact: true }).click()
+        await expect(center(page).getByRole('alert')).toHaveCount(0)
+        expect(cloud).toHaveLength(500)
+        expect(cloud.some((rule) => rule.name === '离线新增')).toBe(true)
+        expect(objects.get('alice/reminders')?.data).toMatchObject({ rules: cloud, base: cloud })
         await logout()
         await login('bob')
         await expect(center(page)).toContainText('暂无提醒')
-        expect(writes).toHaveLength(1)
+        expect(writes).toHaveLength(2)
     },
 )
 

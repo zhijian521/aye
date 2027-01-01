@@ -143,7 +143,7 @@ export function createNotesWorkspace(
         return { kind: 'device' as const }
     })
     watch(identity, access.clear, { flush: 'sync' })
-    // Auto-lock must hide plaintext even on a full disk. Retain only sealed drafts for retry.
+    // Same-space fallback for failed writes. Protected documents arrive here already sealed.
     const volatileDrafts = shallowReactive(new Map<string, NotesDraft>())
     function mergeDrafts(saved: NotesDraft[], id?: string) {
         const pending = [...volatileDrafts.values()].filter((item) => !id || item.documentId === id)
@@ -169,6 +169,7 @@ export function createNotesWorkspace(
     storage?.beforeSwitch.add(retryDrafts)
     const sync = createNotesSync(session, connect, publish)
     let pendingRead: Promise<void> | undefined
+    let lastReadStarted = -Infinity
     let editorWrites: Promise<void> = Promise.resolve()
     const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('aye.notes') : undefined
 
@@ -180,8 +181,10 @@ export function createNotesWorkspace(
         if (changed && broadcast) channel?.postMessage(next.generation)
     }
 
-    function refresh() {
+    function refresh(wakeAt?: number) {
         if (pendingRead) return pendingRead
+        // 选空间或打开页面可能已在唤醒合并期间读完目录。手动重试仍直接读取。
+        if (wakeAt !== undefined && lastReadStarted > wakeAt && !error.value) return Promise.resolve()
         const version = epoch
         pendingRead = (async () => {
             try {
@@ -190,9 +193,11 @@ export function createNotesWorkspace(
                     await storage.ready()
                     if (version !== epoch) return pendingRead
                 }
+                const started = performance.now()
                 const next = await readLibrary()
                 if (version !== epoch) return
                 publish(next, false)
+                lastReadStarted = started
                 error.value = ''
             } catch (cause) {
                 if (version === epoch) error.value = cause instanceof Error ? cause.message : t('notes.localReadError')
@@ -206,15 +211,15 @@ export function createNotesWorkspace(
         return pendingRead
     }
 
-    function focus() {
+    function focus(wakeAt?: number) {
         const current = session.value
         // Desktop notes are scoped to a verified space. The web preview shares one legacy library.
         if (current && (storage || active.value)) {
             const version = epoch
-            void refresh().then(() => {
+            void refresh(wakeAt).then(() => {
                 if (epoch === version && session.value === current && !error.value) return sync.sync()
             })
-        } else if (active.value || previewActive.value) void refresh()
+        } else if (active.value || previewActive.value) void refresh(wakeAt)
     }
 
     channel?.addEventListener('message', () => {
@@ -229,6 +234,7 @@ export function createNotesWorkspace(
                 protectedHashes.value = new Map()
                 epoch++
                 pendingRead = undefined
+                lastReadStarted = -Infinity
                 loading.value = true
                 error.value = ''
                 query.value = selected.value = ''

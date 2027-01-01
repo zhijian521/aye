@@ -60,9 +60,24 @@ export function useNoteEditor(workspace: NotesWorkspace) {
         return draft
     }
 
+    async function persistDraft(state: EditState, draft?: NotesDraft) {
+        // 加密在暂存前完成。即使切页期间写入失败，也只在原空间保留这一版。
+        const snapshot = await stored(state, draft)
+        try {
+            await writeDraft(snapshot)
+        } catch (error) {
+            checkSpace()
+            if (!(error instanceof DraftConflict)) workspace.volatileDrafts.set(snapshot.id, snapshot)
+            throw error
+        }
+        checkSpace()
+        workspace.volatileDrafts.delete(snapshot.id)
+        return snapshot
+    }
+
     function protect(state: EditState) {
         if (!state.dirty) return Promise.resolve()
-        return ordered(async () => writeDraft(await stored(state))).catch((error) => {
+        return ordered(() => persistDraft(state)).catch((error) => {
             if (edit === state) {
                 bodyError.value = t('notes.draftWriteFailed', { error: message(error) })
                 draftConflict.value = false
@@ -83,15 +98,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
         try {
             await ordered(async () => {
                 saved.baseHash = state.draft.baseHash
-                const snapshot = await stored(state, { ...saved })
-                try {
-                    await writeDraft(snapshot)
-                    workspace.volatileDrafts.delete(snapshot.id)
-                } catch (error) {
-                    checkSpace()
-                    if (state.access) workspace.volatileDrafts.set(snapshot.id, snapshot)
-                    throw error
-                }
+                const snapshot = await persistDraft(state, { ...saved })
                 if (state.access) checkEncryptedSize(snapshot.markdown)
                 const hash = await bodyHash(snapshot.markdown)
                 checkSpace()
@@ -101,7 +108,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
                 state.draft.baseHash = hash
                 state.dirty = state.draft.markdown !== saved.markdown
                 workspace.committed(library)
-                if (state.dirty) await writeDraft(await stored(state))
+                if (state.dirty) await persistDraft(state)
             })
             return true
         } catch (error) {

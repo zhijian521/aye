@@ -180,7 +180,22 @@ function applyProjectDetails(project: TodoProject, details: ProjectDetails) {
     }
 }
 
-export function applyProjectTodoCommand(projects: TodoProject[], command: ProjectTodoCommand) {
+// 预览和容量检查都在副本上操作。移动会改两个项目的数组，编辑只替换目标任务的字段。
+export function previewProjectTodoCommand(base: TodoProject[], command: ProjectTodoCommand) {
+    const projects = base.map((project) => {
+        if (!('projectId' in command)) return project.id === command.id ? { ...project } : project
+        if (project.id === command.projectId) {
+            const tasks = project.tasks.map((task) => (task.id === command.id ? { ...task } : task))
+            return { ...project, tasks }
+        }
+        if (command.type === 'task.edit' && project.id === command.destinationProjectId)
+            return { ...project, tasks: [...project.tasks] }
+        return project
+    })
+    if (applyProjectTodoCommand(projects, command)) return projects
+}
+
+function applyProjectTodoCommand(projects: TodoProject[], command: ProjectTodoCommand) {
     if (replayedCreation(projects, command)) return false
     if (command.type === 'task.create') return appendCreatedTask(projects, command)
     if ('projectId' in command) return changeTask(projects, command)
@@ -267,12 +282,14 @@ export function saveLocalProjectBoard(
     if (revision !== board.revision) {
         return { status: replayedCreation(board.projects, command) ? ('saved' as const) : ('conflict' as const), board }
     }
-    const previousSize = enforceLimit ? projectBoardBytes(board) : 0
-    if (applyProjectTodoCommand(board.projects, command)) {
-        board.revision++
-        if (enforceLimit && projectBoardBytes(board) > Math.max(previousSize, projectBoardLimit)) {
-            throw new Error(t('todos.localCapacity'))
+    const projects = previewProjectTodoCommand(board.projects, command)
+    if (projects) {
+        const next = { revision: revision + 1, projects }
+        if (enforceLimit) {
+            const size = projectBoardBytes(next)
+            if (size > projectBoardLimit && size > projectBoardBytes(board)) throw new Error(t('todos.localCapacity'))
         }
+        Object.assign(board, next)
     }
     return { status: 'saved' as const, board }
 }

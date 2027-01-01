@@ -1,12 +1,18 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 
 import type { ProjectBoard, ProjectTodoCommand } from '../../app/src/contracts/project-todos'
 import { createDesktopBoard } from '../../app/src/features/project-todos/desktop-board'
 import { saveLocalProjectBoard, validateWebBoard } from '../../app/src/features/project-todos/local-project-todos'
 import { prepareTodoActions } from '../../app/src/features/project-todos/todo-actions'
 import { createTodoQueries } from '../../app/src/features/project-todos/todo-queries'
-import { editTaskCommand, localDate, localDateAfter } from '../../app/src/features/project-todos/task-planning'
+import {
+    editTaskCommand,
+    inboxProjectId,
+    localDate,
+    localDateAfter,
+} from '../../app/src/features/project-todos/task-planning'
 import { createWorkspace, type Space } from '../../app/src/shared/workspace'
 
 const contract = JSON.parse(
@@ -41,6 +47,39 @@ test('local todo writes follow the shared command contract', { tag: '@logic' }, 
     }
     expect(board.projects).toEqual(contract.finalProjects)
 })
+
+test(
+    'web board capacity rejects one extra byte without changing the revision and allows retry',
+    { tag: ['@logic', '@todos.editor', '@todos.sync'] },
+    () => {
+        const tasks = Array.from({ length: 54 }, () => ({
+            id: randomUUID(),
+            title: '项目记录',
+            description: '文'.repeat(1460),
+            dueDate: null,
+            completed: false,
+        }))
+        const project = { id: randomUUID(), title: '计划', archived: false, tasks }
+        const board: ProjectBoard = { revision: 8, projects: [project] }
+        const task = { projectId: inboxProjectId, id: randomUUID(), title: '保留原题' }
+        saveLocalProjectBoard(board, 8, { ...task, type: 'task.create' })
+        const before = structuredClone(board)
+        const bytes = 240 * 1024 - Buffer.byteLength(JSON.stringify({ ...board, revision: 10 }))
+        const description = '测'.repeat(Math.floor(bytes / 3)) + 'x'.repeat(bytes % 3)
+        expect(description.length + 1).toBeLessThanOrEqual(1500)
+        const command = { ...task, type: 'task.edit' as const, dueDate: null, description }
+        expect(() => saveLocalProjectBoard(board, 9, { ...command, description: description + 'x' })).toThrow('240 KiB')
+        expect(board).toEqual(before)
+        expect(saveLocalProjectBoard(board, 9, command).status).toBe('saved')
+        expect(Buffer.byteLength(JSON.stringify(board))).toBe(240 * 1024)
+        saveLocalProjectBoard(board, 10, { ...command, description: '' })
+        expect(board.projects).toEqual(before.projects)
+        saveLocalProjectBoard(board, 11, { type: 'task.delete', projectId: task.projectId, id: task.id })
+        expect(board.projects).toEqual([project])
+        saveLocalProjectBoard(board, 12, { type: 'project.delete', id: project.id })
+        expect(board).toEqual({ revision: 13, projects: [] })
+    },
+)
 
 test(
     'desktop archive retries a lost reply once in the same space and never replays a conflict',
@@ -212,8 +251,9 @@ test(
                 saveLocalProjectBoard(board, board.revision, req.command as ProjectTodoCommand)
                 if (outcome === 'saved') return true as T
                 if (outcome === 'later revision') board.revision++
-                if (outcome === 'completed') task.completed = true
-                if (outcome === 'changed plan') delete task.plan
+                const saved = board.projects[0].tasks[0]
+                if (outcome === 'completed') saved.completed = true
+                if (outcome === 'changed plan') delete saved.plan
                 throw new Error('lost')
             })
             const space: Space = { id: 'local', lease: 'first', owner: null, settings: {} }

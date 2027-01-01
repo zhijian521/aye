@@ -632,7 +632,7 @@ function handleDesktopShortcut(event: KeyboardEvent) {
     navigate(id)
 }
 
-useWindowRefresh(desktop, (reason) => {
+useWindowRefresh(desktop, (reason, wakeAt) => {
     const foreground = reason !== 'background'
     // The desktop board also checks the date for local backups and automatic archiving.
     if (foreground || workspace) void projectSync.poll(reason === 'online')
@@ -640,7 +640,7 @@ useWindowRefresh(desktop, (reason) => {
     void pollBookmarks(!foreground)
     if (reason === 'resume' || reason === 'online') {
         void reminders.tick()
-        refreshNotes()
+        refreshNotes(wakeAt)
     }
 })
 

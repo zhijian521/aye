@@ -59,10 +59,11 @@ export function validRule(r: ReminderRule) {
             : !r.weekdays.length)
     )
 }
+export const reminderLimit = 500
 export function validRules(rules: ReminderRule[]) {
     return (
         Array.isArray(rules) &&
-        rules.length <= 500 &&
+        rules.length <= reminderLimit &&
         rules.every(validRule) &&
         new Set(rules.map((r) => r.id)).size === rules.length &&
         new Set(rules.map((r) => (r.kind === 'alarm' ? 'alarm:' + r.id : r.kind + ':' + r.target))).size ===

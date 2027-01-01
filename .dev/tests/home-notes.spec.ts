@@ -82,14 +82,21 @@ test(
                 },
             })
         })
+        const start = Date.now()
+        await page.clock.install({ time: start })
         await page.goto('/')
         const card = home(page).locator('.notes-card')
         await expect(card).toBeVisible()
         const focus = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        // 在唤醒合并期间完成首次目录读取，强制延迟的聚焦检查晚于摘要返回。
+        await page.clock.pauseAt(start + 15_000)
         await focus()
+        await page.clock.runFor(1)
         select()
         const lines = card.locator('.excerpt')
         await expect(lines).toHaveText(['正文 0', '笔记已加密', '正文 2', '正文 3', '正文 4', '正文 5'])
+        await page.clock.runFor(50)
+        await page.clock.resume()
         expect(reads).toEqual(['library', entries.slice(0, 6).map((entry) => entry.hash)])
         fail = true
         await focus()

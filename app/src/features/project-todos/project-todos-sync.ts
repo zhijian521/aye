@@ -19,7 +19,7 @@ import type {
 } from '../../contracts/project-todos'
 import { createMessageQueue } from '../../ui/message'
 import {
-    applyProjectTodoCommand,
+    previewProjectTodoCommand,
     mirrorProjectBoard,
     projectBoardBytes,
     projectBoardLimit,
@@ -557,10 +557,8 @@ export function createProjectTodosSync(
                 const base = snapshot.cloud
                 let expected: TodoProject[] | undefined
                 const previewWrite = previewsCloudWrite(command)
-                if (revision === base.revision && (previewWrite || command.type === 'project.create')) {
-                    const projects = structuredClone(base.projects)
-                    if (applyProjectTodoCommand(projects, command)) expected = projects
-                }
+                if (revision === base.revision && (previewWrite || command.type === 'project.create'))
+                    expected = previewProjectTodoCommand(base.projects, command)
                 preview.value = previewWrite && expected ? { connection: current, base, projects: expected } : undefined
                 return await saveAccount(current, snapshot, revision, command, expected)
             } finally {

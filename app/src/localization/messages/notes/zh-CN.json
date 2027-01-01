@@ -241,6 +241,7 @@
     "notes.viewBody": "查看正文",
     "notes.viewBodyLabel": "查看{version}中的{title}",
     "notes.viewRecovery": "查看解锁申请",
+    "notes.volatilePlainDraft": "本机写入失败，草稿暂存在此窗口。请勿关闭窗口或切换空间，存储恢复后可从「本机草稿」找回。",
     "notes.volatileDraft": "本机写入失败，加密草稿暂存在此窗口。请勿关闭窗口或切换账号，请在存储恢复后从本机草稿中找回。",
     "notes.waitHint": "申请后需在本机等待 72 小时，到期后请回来解锁。期间用正确密码打开会自动取消申请。",
     "notes.workspace": "笔记工作区"

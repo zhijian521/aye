@@ -4,12 +4,13 @@ import { listenMainTray } from '../desktop/pet'
 // Only passive checks pause. Saves, sync retries and the alarm clock have their own lifetimes.
 export function useWindowRefresh(
     desktop: boolean,
-    refresh: (reason: 'timer' | 'background' | 'resume' | 'online') => void,
+    refresh: (reason: 'timer' | 'background' | 'resume' | 'online', wakeAt?: number) => void,
 ) {
     let inTray = false
     let visible = !document.hidden
     let timer: number | undefined
     let wakeTimer: number | undefined
+    let wakeAt = 0
     let reconnected = false
     let unlisten: Promise<(() => void) | undefined> | undefined
     let restoredAt = -Infinity
@@ -19,6 +20,7 @@ export function useWindowRefresh(
         if (visible || desktop) timer = window.setInterval(() => refresh(visible ? 'timer' : 'background'), 30_000)
     }
     function wake() {
+        wakeAt = performance.now()
         if (wakeTimer !== undefined) return
         // Tray, focus, visibility and network events can arrive in separate tasks on the same restore.
         window.clearInterval(timer)
@@ -27,7 +29,7 @@ export function useWindowRefresh(
             schedule()
             const online = reconnected
             reconnected = false
-            if (online || visible) refresh(online ? 'online' : 'resume')
+            if (online || visible) refresh(online ? 'online' : 'resume', wakeAt)
         }, 32)
     }
     function visibility() {

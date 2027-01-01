@@ -1760,6 +1760,77 @@ test(
     },
 )
 
+async function blockDraftWrites(page: Page) {
+    await page.evaluate(() => {
+        const put = IDBObjectStore.prototype.put
+        IDBObjectStore.prototype.put = function (...args) {
+            if (this.name === 'drafts') throw new DOMException('Full', 'QuotaExceededError')
+            return put.apply(this, args)
+        }
+        Object.assign(window, {
+            resumeWrites: () => {
+                IDBObjectStore.prototype.put = put
+            },
+        })
+    })
+}
+
+test(
+    'plain drafts survive a failed save on page leave, including clearing the last character',
+    { tag: ['@notes.editor', '@notes.sync'] },
+    async ({ page }) => {
+        await openNotes(page)
+        await directoryCreate(page, '新增文档', '清空正文')
+        await edit(page, '原文')
+        await blockDraftWrites(page)
+        await editor(page).press('Control+a')
+        await editor(page).press('Backspace')
+        const navigation = page.getByRole('navigation', { name: '工作台二级导航' })
+        await navigation.getByRole('button', { name: '日历', exact: true }).press('Enter')
+        await expect(notes(page)).toHaveCount(0)
+        await navigation.getByRole('button', { name: '笔记文档', exact: true }).press('Enter')
+        await expect(editor(page)).toContainText('原文')
+        await expect(notes(page).getByText(/草稿暂存在此窗口/)).toBeVisible()
+        expect(await noteRecords(page, 'drafts')).toEqual([])
+        await page.evaluate(() => Reflect.get(window, 'resumeWrites')())
+        await notes(page).getByRole('button', { name: '恢复草稿' }).press('Enter')
+        await expect(editor(page).locator('.cm-placeholder')).toBeVisible()
+        await editor(page).press('Control+s')
+        await expect.poll(() => noteRecords(page, 'bodies')).toEqual([''])
+        await openNotes(page)
+        await expect(editor(page).locator('.cm-placeholder')).toBeVisible()
+        expect(await noteRecords(page, 'drafts')).toEqual([])
+    },
+)
+
+test(
+    'UTF-8 note limit protects the previous body and allows recovery and retry after reload',
+    { tag: ['@notes.editor', '@notes.sync'] },
+    async ({ page }) => {
+        await openNotes(page)
+        await directoryCreate(page, '新增文档', '容量边界')
+        await edit(page, '   ')
+        const full = '文'.repeat(32768)
+        expect(Buffer.byteLength(full)).toBe(96 * 1024)
+        await editor(page).fill(full + 'x')
+        await editor(page).press('Control+s')
+        await expect(notes(page).getByRole('alert')).toContainText('96 KiB')
+        expect(await noteRecords(page, 'bodies')).toEqual(['   '])
+        await openNotes(page)
+        await notes(page).getByRole('button', { name: '恢复草稿' }).press('Enter')
+        await expect(editor(page)).toContainText('文')
+        expect(await noteRecords(page, 'drafts')).toEqual([full + 'x'])
+        await editor(page).press('Control+End')
+        await editor(page).press('Backspace')
+        await editor(page).press('Control+s')
+        await expect.poll(async () => (await noteRecords(page, 'bodies'))[0]?.length).toBe(full.length)
+        await openNotes(page)
+        await expect(editor(page)).toContainText('文')
+        expect(await noteRecords(page, 'bodies')).toEqual([full])
+        expect(await noteRecords(page, 'drafts')).toEqual([])
+    },
+)
+
 test(
     'auto-lock keeps a sealed recovery draft in the window while local writes fail',
     {
@@ -1770,18 +1841,7 @@ test(
         await page.clock.install()
         await unlockNote(page, '15 分钟')
         await expect(editor(page)).toBeVisible()
-        await page.evaluate(() => {
-            const put = IDBObjectStore.prototype.put
-            IDBObjectStore.prototype.put = function (...args) {
-                if (this.name === 'drafts') throw new DOMException('Full', 'QuotaExceededError')
-                return put.apply(this, args)
-            }
-            Object.assign(window, {
-                resumeWrites: () => {
-                    IDBObjectStore.prototype.put = put
-                },
-            })
-        })
+        await blockDraftWrites(page)
         await editor(page).fill('存储异常时的最新输入')
         await page.clock.fastForward(15 * 60000)
         await expect(editor(page)).toHaveCount(0)

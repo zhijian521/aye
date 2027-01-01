@@ -2,7 +2,7 @@ import { onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import type { ReminderApi, ReminderRule, ReminderSnapshot } from '../../contracts/reminders'
 import { moduleStorage, type Workspace } from '../../shared/workspace'
 import { t } from '../../localization'
-import { validRules, type Delivery } from './schedule'
+import { reminderLimit, validRules, type Delivery } from './schedule'
 
 export interface ReminderData {
     rules: ReminderRule[]
@@ -13,10 +13,17 @@ type Session = { owner: string; session: number }
 const webKey = 'aye.workbench.reminders.v1'
 const initial = (): ReminderData => ({ rules: [] })
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+export class ReminderLimitError extends Error {}
+
+function checkRules(rules: ReminderRule[]) {
+    if (Array.isArray(rules) && rules.length > reminderLimit)
+        throw new ReminderLimitError(t('reminders.full', { count: reminderLimit }))
+    if (!validRules(rules)) throw new Error(t('reminders.invalid'))
+}
+
 function validate(data: ReminderData) {
+    checkRules(data?.rules)
     if (
-        !data ||
-        !validRules(data.rules) ||
         (data.base && !validRules(data.base)) ||
         (data.sent &&
             (!Array.isArray(data.sent) ||
@@ -130,7 +137,8 @@ export function createReminderStorage(
                 if (publish) schedule(350)
             }
         } catch (cause) {
-            if (current === generation)
+            // 容量校验由当前表单提示，避免背景列表再插入一条写入错误。
+            if (current === generation && !(cause instanceof ReminderLimitError))
                 error.value =
                     cause instanceof Error && cause.message === t('syncSettings.listChanged')
                         ? cause.message
@@ -160,7 +168,7 @@ export function createReminderStorage(
                 conflict.value = true
                 return
             }
-            if (!validRules(merged)) throw new Error()
+            checkRules(merged)
             if (!sameSet(merged, remote.rules)) {
                 const saved = await api.save({ rules: merged, revision: remote.revision })
                 if (!current()) return
@@ -193,8 +201,13 @@ export function createReminderStorage(
                 syncError.value = ''
                 lastSynced.value = Date.now()
             }
-        } catch {
-            if (current()) syncError.value = t('reminders.syncFailed')
+        } catch (cause) {
+            if (current()) {
+                if (cause instanceof ReminderLimitError) {
+                    conflict.value = false
+                    syncError.value = t('reminders.syncFull', { count: reminderLimit })
+                } else syncError.value = t('reminders.syncFailed')
+            }
         } finally {
             if (current()) {
                 syncing.value = false

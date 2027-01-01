@@ -22,16 +22,6 @@ export function isSingleTaskChange(command: ProjectTodoCommand): command is Task
     )
 }
 
-// Both commands replace fields on one task. A changed plan is replaced as a whole.
-function copyForTask(base: ProjectBoard, command: TaskChange) {
-    const projects = base.projects.map((project) =>
-        project.id === command.projectId
-            ? { ...project, tasks: project.tasks.map((task) => (task.id === command.id ? { ...task } : task)) }
-            : project,
-    )
-    return { ...base, projects }
-}
-
 export function createDesktopBoard(workspace: Workspace) {
     const { ready } = workspace
     const completed = shallowRef<{ id: string }>()
@@ -122,8 +112,7 @@ export function createDesktopBoard(workspace: Workspace) {
     ): ReturnType<ProjectTodosApi['save']> {
         const change = withCompletionDate(command)
         const single = isSingleTaskChange(change)
-        const board =
-            view && single ? copyForTask(view.base, change) : await workspace.run<ProjectBoard>('board', {}, space)
+        const board = view && single ? { ...view.base } : await workspace.run<ProjectBoard>('board', {}, space)
         const previous = board.revision
         const result = saveLocalProjectBoard(board, revision, change, false)
         if (!valid() || space !== workspace.current.value) throw new Error(t('todos.sessionChanged'))

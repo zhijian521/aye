@@ -1375,9 +1375,12 @@ test(
         await column.getByRole('button', { name: '添加待办' }).press('Enter')
         const capture = page.getByRole('dialog', { name: '新增待办' })
         const input = capture.getByLabel('任务标题')
+        await input.fill('  ')
+        await expect(capture.getByRole('button', { name: '保存' })).toBeDisabled()
         await input.fill('超过容量的新增任务')
         await capture.getByRole('button', { name: '保存' }).press('Enter')
         await expect(capture.getByRole('alert')).toContainText('清单超过 240 KiB')
+        await expect(input).toHaveValue('超过容量的新增任务')
         await input.press('Escape')
 
         await signInForSync(page)

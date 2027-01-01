@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { ProjectBoard, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { isSingleTaskChange } from './desktop-board'
-import { applyProjectTodoCommand, localProjectTodos, withCompletionDate } from './local-project-todos'
+import { previewProjectTodoCommand, localProjectTodos, withCompletionDate } from './local-project-todos'
 import { conflictNotice, isTodoReorder, type ProjectTodosSync } from './project-todos-sync'
 
 export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'calendar' | 'agenda') {
@@ -115,8 +115,8 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
             const shouldPreview =
                 (local && command.type === 'task.complete' && currentView !== 'agenda') || calendarPreview
             if ((local && isTodoReorder(command)) || (!single && shouldPreview)) {
-                const projects = structuredClone(base.projects)
-                if (applyProjectTodoCommand(projects, command)) preview.value = { base, projects }
+                const projects = previewProjectTodoCommand(base.projects, command)
+                if (projects) preview.value = { base, projects }
             }
             const result =
                 desktop && space && single

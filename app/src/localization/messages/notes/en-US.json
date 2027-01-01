@@ -241,6 +241,7 @@
     "notes.viewBody": "View content",
     "notes.viewBodyLabel": "View “{title}” in {version}",
     "notes.viewRecovery": "View recovery request",
+    "notes.volatilePlainDraft": "Saving failed. Keep this window open and stay in this workspace until you can recover your work from Local drafts.",
     "notes.volatileDraft": "Saving failed. An encrypted draft is held in this window. Keep it open and stay in this account until you can recover it from Local drafts.",
     "notes.waitHint": "Wait 72 hours after requesting recovery, then return on this device. Unlocking with your PIN cancels the request.",
     "notes.workspace": "Notes workspace"

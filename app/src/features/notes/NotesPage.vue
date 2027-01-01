@@ -51,6 +51,9 @@ const { current, selected, live, tree, loading, error, directoryOpen, destinatio
     props.workspace
 const { status: syncStatus, message: syncMessage, conflict } = sync
 const { protectionScope } = props.workspace
+const hasPlainDraft = computed(() =>
+    [...props.workspace.volatileDrafts.values()].some((draft) => !isEncrypted(draft.markdown)),
+)
 const {
     sealed,
     recovered,
@@ -612,7 +615,7 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
             notice || syncMessage
         }}</InlineNotice>
         <InlineNotice v-if="workspace.volatileDrafts.size" tone="warning" role="alert">{{
-            t('notes.volatileDraft')
+            t(hasPlainDraft ? 'notes.volatilePlainDraft' : 'notes.volatileDraft')
         }}</InlineNotice>
         <div
             class="notes-layout"

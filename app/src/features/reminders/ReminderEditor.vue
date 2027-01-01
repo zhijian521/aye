@@ -14,6 +14,7 @@ import {
     TextField,
 } from '../../ui'
 import { clock, dateOf, minute, occurrence, reminderTime, shift, validTime } from './schedule'
+import { ReminderLimitError } from './storage'
 import type { ReminderRule, Repeat } from '../../contracts/reminders'
 import type { Reminders } from './reminders'
 
@@ -121,8 +122,11 @@ async function submit() {
         if (item?.game) await reminders.gameChange(item, { lead: rule.lead, enabled: true, later: undefined })
         else await reminders.save(rule, original)
         close()
-    } catch {
-        message.value = reminders.storage.error.value || t('reminders.writeFailed')
+    } catch (cause) {
+        message.value =
+            cause instanceof ReminderLimitError
+                ? cause.message
+                : reminders.storage.error.value || t('reminders.writeFailed')
     } finally {
         saving.value = false
     }

@@ -2,7 +2,34 @@ import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
 import type { NotesEntry } from '../../app/src/contracts/notes'
-import { compareNotes, mergeCatalog, positionNotes, readCatalog } from '../../app/src/features/notes/notes-data'
+import {
+    compareNotes,
+    mergeCatalog,
+    positionNotes,
+    readCatalog,
+    validateTree,
+} from '../../app/src/features/notes/notes-data'
+
+test('empty and full note catalogs obey the same entry limit on edit and reload', { tag: '@logic' }, () => {
+    const folder = (): NotesEntry => ({
+        id: randomUUID(),
+        kind: 'folder',
+        title: '目录',
+        parentId: null,
+        hash: null,
+        updatedAt: 0,
+        deletedAt: null,
+    })
+    const entries = Array.from({ length: 240 }, folder)
+    for (const items of [[], entries]) {
+        validateTree(items)
+        expect(readCatalog({ revision: 0, entries: items }).entries).toHaveLength(items.length)
+    }
+    const overflow = [...entries, folder()]
+    expect(() => validateTree(overflow)).toThrow()
+    expect(() => readCatalog({ revision: 1, entries: overflow })).toThrow()
+    expect(() => readCatalog({ revision: 1, entries: [{ ...folder(), title: '  ' }] })).toThrow()
+})
 
 test('notes catalog merges independent changes and protects edits inside deleted folders', { tag: '@logic' }, () => {
     const folder: NotesEntry = {

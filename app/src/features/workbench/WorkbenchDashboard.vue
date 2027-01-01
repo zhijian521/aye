@@ -248,35 +248,41 @@ async function visit(value: string) {
     }
 }
 
-async function toggleTask(row: (typeof props.tasks)[number]) {
-    if (props.tasksBusy) return
+async function toggleTask(row: (typeof props.tasks)[number], event: MouseEvent) {
+    if (props.tasksBusy) return event.preventDefault()
     const session = props.session
-    const input = document.activeElement
-    const hadFocus = input instanceof HTMLInputElement && taskCard.value?.contains(input)
+    const input = event.currentTarget as HTMLInputElement
+    const hadFocus = document.activeElement === input
+    const keyboard = event.detail === 0
+    const item = input.closest('li')
+    let previous = item?.previousElementSibling
+    function restoreFocus() {
+        if (!hadFocus || session !== props.session || !taskCard.value) return
+        // 预览已完成换位时，确认保存不能打断用户后续的滚动。
+        if (input.isConnected && previous === item?.previousElementSibling) return
+        previous = item?.previousElementSibling
+        const active = document.activeElement
+        if (active !== input && active !== document.body) return
+        // 勾选后同一行会移入已完成区。保留原控件，避免下一次空格误改第一条。
+        const target = input.isConnected
+            ? input
+            : taskCard.value.parentElement?.querySelector<HTMLElement>('.view-todos')
+        if (active !== target) target?.focus({ preventScroll: true })
+        if (keyboard && input.isConnected) item?.scrollIntoView({ block: 'nearest' })
+    }
     taskError.value = ''
     const key = taskKey(row)
     const completed = !taskChecked(row)
-    taskCompletionOverrides.value = { ...taskCompletionOverrides.value, [key]: completed }
-    const error = await props.completeTask(row.projectId, row.task.id, completed)
-    if (session !== props.session) return
-    if (error) {
-        const next = { ...taskCompletionOverrides.value }
-        delete next[key]
-        taskCompletionOverrides.value = next
-        taskError.value = error
-    }
+    taskCompletionOverrides.value[key] = completed
+    const saving = props.completeTask(row.projectId, row.task.id, completed)
     await nextTick()
-    if (!error) {
-        const next = { ...taskCompletionOverrides.value }
-        delete next[key]
-        taskCompletionOverrides.value = next
-    }
-    if (hadFocus && document.activeElement === document.body) {
-        const next =
-            taskCard.value?.querySelector<HTMLElement>('input') ??
-            taskCard.value?.parentElement?.querySelector<HTMLElement>('.view-todos')
-        next?.focus()
-    }
+    restoreFocus()
+    const error = await saving
+    if (session !== props.session) return
+    delete taskCompletionOverrides.value[key]
+    taskError.value = error
+    await nextTick()
+    restoreFocus()
 }
 
 watch(
@@ -389,16 +395,16 @@ watch(shortcutSettings.scope, () => {
                     <ul v-else-if="tasks.length" class="item-list today-task-list">
                         <li
                             v-for="row in tasks"
-                            :key="`${row.projectId}:${row.task.id}`"
+                            :key="taskKey(row)"
                             class="dashboard-item task-item"
                             :title="row.task.title"
-                            :class="{ 'is-completed': row.task.completed }"
+                            :class="{ 'is-completed': taskChecked(row) }"
                         >
                             <Checkbox
                                 :model-value="taskChecked(row)"
                                 :label="row.task.title"
                                 :aria-disabled="tasksBusy || undefined"
-                                @click="toggleTask(row)"
+                                @click="toggleTask(row, $event)"
                             />
                             <span class="task-details item-meta">
                                 <ReminderTime

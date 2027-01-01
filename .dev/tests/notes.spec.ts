@@ -590,6 +590,50 @@ test(
 )
 
 test(
+    'notes restore the editor viewport and selection only for the same saved version',
+    { tag: '@notes.editor' },
+    async ({ page, context }) => {
+        await openNotes(page)
+        await notes(page).getByRole('button', { name: '新增文档', exact: true }).first().press('Enter')
+        const body = editor(page)
+        await expect(body).toBeFocused()
+        await page.keyboard.insertText(Array.from({ length: 100 }, (_, i) => '正文 ' + i).join('\n'))
+        await body.press('Control+End')
+        await body.press('Shift+Home')
+        const scroll = () =>
+            notes(page)
+                .locator('.cm-scroller')
+                .evaluate((el) => el.scrollTop)
+        await expect.poll(scroll).toBeGreaterThan(500)
+        const top = await scroll()
+        const nav = page.getByRole('navigation', { name: '工作台二级导航' })
+        const calendar = nav.getByRole('button', { name: '日历', exact: true })
+        const back = nav.getByRole('button', { name: '笔记文档', exact: true })
+        await calendar.press('Enter')
+        await expect(body).toHaveCount(0)
+        await back.press('Enter')
+        await expect(body).toBeVisible()
+        await expect.poll(async () => Math.abs((await scroll()) - top)).toBeLessThan(2)
+        await expect(back).toBeFocused()
+        await body.focus()
+        await page.keyboard.type('replaced')
+        await expect(body).toContainText('replaced')
+        await expect(body).not.toContainText('正文 99')
+        await calendar.press('Enter')
+        await expect(body).toHaveCount(0)
+        const other = await context.newPage()
+        await openNotes(other)
+        await editor(other).press('Control+a')
+        await editor(other).press('Backspace')
+        await edit(other, '另一窗口的新正文')
+        await other.close()
+        await back.press('Enter')
+        await expect(body).toHaveText('另一窗口的新正文')
+        expect(await scroll()).toBe(0)
+    },
+)
+
+test(
     'notes preserve unsaved drafts across reload and prevent silent multi-window overwrite',
     { tag: ['@notes.editor', '@notes.sync'] },
     async ({ page, context }) => {

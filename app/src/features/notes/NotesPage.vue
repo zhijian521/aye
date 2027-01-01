@@ -51,6 +51,8 @@ const { current, selected, live, tree, loading, error, directoryOpen, destinatio
     props.workspace
 const { status: syncStatus, message: syncMessage, conflict } = sync
 const { protectionScope } = props.workspace
+const reading = ref(false)
+const editor = useTemplateRef('editor')
 const hasPlainDraft = computed(() =>
     [...props.workspace.volatileDrafts.values()].some((draft) => !isEncrypted(draft.markdown)),
 )
@@ -61,6 +63,7 @@ const {
     unlock,
     changePassword,
     body,
+    editorPosition,
     openedId,
     bodyOwner,
     bodyError,
@@ -72,9 +75,8 @@ const {
     recover,
     discard,
     keepCopy,
-} = useNoteEditor(props.workspace)
+} = useNoteEditor(props.workspace, () => (reading.value ? undefined : editor.value?.snapshot()))
 const pane = useTemplateRef<HTMLElement>('pane')
-const editor = useTemplateRef('editor')
 const compact = ref(true)
 const resizing = ref(false)
 const panelWidth = ref(0)
@@ -115,7 +117,6 @@ const directoryVisible = computed(() => (compact.value ? drawerOpen.value : dire
 const directoryToggleLabel = computed(() =>
     directoryVisible.value ? t('notes.hideDirectory') : t('notes.showDirectory'),
 )
-const reading = ref(false)
 const preview = useTemplateRef<HTMLElement>('preview')
 const sourceMode = ref(false)
 const trashOpen = ref(false)
@@ -709,6 +710,7 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
                                     ref="editor"
                                     :source="body"
                                     :source-mode="sourceMode"
+                                    :initial-position="editorPosition"
                                     @change="change"
                                 />
                             </section>

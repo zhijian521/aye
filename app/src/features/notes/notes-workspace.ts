@@ -1,3 +1,5 @@
+import type { EditorSelection } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
 import type { Workspace } from '../../shared/workspace'
 import { configureNotesStorage, readDocument, readDrafts, writeDraft, type NotesDraft } from './notes-storage'
 import { t } from '../../localization'
@@ -32,6 +34,11 @@ import {
 import type { NotesLibrary } from './notes-storage'
 
 const preferencesKey = 'aye.notes.preferences'
+
+export interface NoteEditorPosition {
+    selection: EditorSelection
+    scroll: ReturnType<EditorView['scrollSnapshot']>
+}
 
 function readPreferences() {
     try {
@@ -80,6 +87,14 @@ export function createNotesWorkspace(
     const loading = ref(true)
     const error = ref('')
     const selected = ref(preferences.selected ?? '')
+    const editorPosition = shallowRef<{ id: string; hash: string; position: NoteEditorPosition }>()
+    watch(
+        [session, selected],
+        () => {
+            editorPosition.value = undefined
+        },
+        { flush: 'sync' },
+    )
     const expanded = ref<readonly string[]>(preferences.expanded ?? [])
     const directoryOpen = ref(preferences.directoryOpen ?? true)
     const width = ref(preferences.width)
@@ -442,6 +457,7 @@ export function createNotesWorkspace(
         drafts,
         openDocument,
         volatileDrafts,
+        editorPosition,
         library,
         loading,
         error,

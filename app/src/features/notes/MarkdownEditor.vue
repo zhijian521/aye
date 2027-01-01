@@ -11,9 +11,10 @@ import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers, pl
 import { codeHighlighting, codeLanguage, sourceHighlighting } from '../../shared/markdown/highlighting'
 import '../../shared/markdown/markdown.css'
 import { editorPhrases } from './editor-phrases'
+import type { NoteEditorPosition } from './notes-workspace'
 import { liveMarkdown, refreshMarkdownLanguage, showMarkdownSource } from './live-markdown'
 
-const props = defineProps<{ source: string; sourceMode: boolean }>()
+const props = defineProps<{ source: string; sourceMode: boolean; initialPosition?: NoteEditorPosition }>()
 const emit = defineEmits<{ change: [source: string] }>()
 const host = useTemplateRef<HTMLElement>('host')
 let editor: EditorView | undefined
@@ -70,9 +71,10 @@ function sourceAppearance(enabled: boolean) {
     return enabled ? [lineNumbers(), highlightActiveLine(), syntaxHighlighting(sourceHighlighting)] : []
 }
 
-function createState(doc: string) {
+function createState(doc: string, selection?: NoteEditorPosition['selection']) {
     const state = EditorState.create({
         doc,
+        selection,
         extensions: [
             ...extensions,
             languageExtensions.of(editorLanguage()),
@@ -83,7 +85,13 @@ function createState(doc: string) {
 }
 
 onMounted(() => {
-    if (host.value) editor = new EditorView({ parent: host.value, state: createState(props.source) })
+    if (!host.value) return
+    const position = props.initialPosition
+    editor = new EditorView({
+        parent: host.value,
+        state: createState(props.source, position?.selection),
+        scrollTo: position?.scroll,
+    })
 })
 watch(
     () => props.source,
@@ -127,7 +135,10 @@ function jump(line: number) {
     editor.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'start', yMargin: 16 }) })
     editor.focus()
 }
-defineExpose({ focus: () => editor?.focus(), jump })
+function snapshot() {
+    if (editor) return { selection: editor.state.selection, scroll: editor.scrollSnapshot() }
+}
+defineExpose({ focus: () => editor?.focus(), jump, snapshot })
 </script>
 
 <template><div ref="host" class="markdown-editor markdown-theme" :class="{ 'is-source': sourceMode }" /></template>

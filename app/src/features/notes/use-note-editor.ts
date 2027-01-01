@@ -15,7 +15,7 @@ import { attempt, deviceStatus, scheduleDeviceRecovery } from './note-protection
 import { bodyHash } from './notes-data'
 import { discardDraft, DraftConflict, forkRecoveredDraft, saveDraftContent, writeDraft } from './notes-storage'
 import type { NotesDraft } from './notes-storage'
-import type { NotesWorkspace } from './notes-workspace'
+import type { NoteEditorPosition, NotesWorkspace } from './notes-workspace'
 
 interface EditState {
     draft: NotesDraft
@@ -23,11 +23,12 @@ interface EditState {
     access?: NoteKey
 }
 
-export function useNoteEditor(workspace: NotesWorkspace) {
+export function useNoteEditor(workspace: NotesWorkspace, capture: () => NoteEditorPosition | undefined) {
     const sealed = ref('')
     const recovered = ref(false)
     const keys = workspace.access
     const body = ref('')
+    const editorPosition = shallowRef<NoteEditorPosition>()
     const openedId = ref('')
     const bodyOwner = ref('')
     const loadingBody = ref(false)
@@ -138,6 +139,10 @@ export function useNoteEditor(workspace: NotesWorkspace) {
     }
 
     function start(draft: NotesDraft, access?: NoteKey) {
+        const last = workspace.editorPosition.value
+        workspace.editorPosition.value = undefined
+        if (!access && last?.id === draft.documentId && last.hash === draft.baseHash)
+            editorPosition.value = last.position
         edit = { draft, dirty: false, access }
         body.value = draft.markdown
         openedId.value = draft.documentId
@@ -145,6 +150,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
 
     function resetEditor() {
         edit = undefined
+        editorPosition.value = undefined
         body.value = ''
         sealed.value = ''
         recovered.value = false
@@ -427,9 +433,25 @@ export function useNoteEditor(workspace: NotesWorkspace) {
         clearTimeout(draftTimer)
         clearTimeout(saveTimer)
         ++opening
-        if (edit?.access) keys.leave(edit.draft.documentId)
-        void save()
         window.removeEventListener('pagehide', persistBeforeLeave)
+        const state = edit
+        if (state?.access) keys.leave(state.draft.documentId)
+        const saving = save()
+        if (!state || state.access) return
+        const position = capture()
+        if (!position) return
+        const session = workspace.sync.session.value
+        void saving.then((saved) => {
+            if (
+                !saved ||
+                selectedSpace !== workspace.storage?.current.value ||
+                session !== workspace.sync.session.value ||
+                workspace.selected.value !== state.draft.documentId
+            )
+                return
+            // 切页时最后一次写入可能还未结束，只关联落盘后的版本。
+            workspace.editorPosition.value = { id: state.draft.documentId, hash: state.draft.baseHash, position }
+        })
     })
 
     return {
@@ -439,6 +461,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
         unlock,
         changePassword,
         body,
+        editorPosition,
         openedId,
         bodyOwner,
         bodyError,

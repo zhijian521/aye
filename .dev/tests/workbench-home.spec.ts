@@ -1008,5 +1008,53 @@ test(
         await checkHomeRows(page, taskList)
         await tasks.last().focus()
         await expect(tasks.last()).toBeFocused()
+        const fifth = todoRegion.getByRole('checkbox', { name: '待处理 5' })
+        const listTop = () => taskList.evaluate((list) => list.scrollTop)
+        await fifth.focus()
+        expect(await listTop()).toBeGreaterThan(0)
+        for (const checked of [true, false]) {
+            await page.keyboard.press('Space')
+            await expect(fifth).toBeChecked({ checked })
+            await expect(fifth).not.toHaveAttribute('aria-disabled', 'true')
+            await expect(fifth).toBeFocused()
+            await expect(fifth.locator('..')).toBeInViewport({ ratio: 0.99 })
+            await expect(tasks.first()).not.toBeChecked()
+        }
+        const beforeClick = await listTop()
+        await fifth.locator('..').click()
+        await expect(fifth).toBeChecked()
+        await expect(fifth).not.toHaveAttribute('aria-disabled', 'true')
+        expect(await listTop()).toBe(beforeClick)
+        await expect(fifth).toBeFocused()
+
+        // 暂扣一次本机保存，检查预览后重复按键与手动滚动不会被回执覆盖。
+        await page.evaluate(() => {
+            const open = indexedDB.open.bind(indexedDB)
+            indexedDB.open = (...args) => {
+                const request = open(...args)
+                if (args[0] !== 'aye.project-todos') return request
+                indexedDB.open = open
+                request.addEventListener(
+                    'success',
+                    (event) => {
+                        event.stopImmediatePropagation()
+                        Reflect.set(window, 'resumeTodos', () => request.dispatchEvent(new Event('success')))
+                    },
+                    { once: true },
+                )
+                return request
+            }
+        })
+        await page.keyboard.press('Space')
+        await expect(fifth).toHaveAttribute('aria-disabled', 'true')
+        await expect(fifth).not.toBeChecked()
+        await page.keyboard.press('Space')
+        await expect(fifth).not.toBeChecked()
+        await taskList.evaluate((list) => (list.scrollTop = 0))
+        await expect.poll(() => page.evaluate(() => !!Reflect.get(window, 'resumeTodos'))).toBe(true)
+        await page.evaluate(() => Reflect.get(window, 'resumeTodos')())
+        await expect(fifth).not.toHaveAttribute('aria-disabled', 'true')
+        expect(await listTop()).toBe(0)
+        await expect(fifth).not.toBeChecked()
     },
 )

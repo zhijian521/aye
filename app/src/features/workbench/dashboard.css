@@ -178,6 +178,7 @@
 }
 .today-task-list {
     flex: 1;
+    overflow-anchor: none;
 }
 .task-item {
     container-type: inline-size;

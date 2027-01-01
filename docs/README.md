@@ -4,11 +4,10 @@
 
 ## 功能开发
 
-当前改进工作见 [Aye 全项目优化计划与实测记录](plans/aye-optimization.md)。长期约定见[重构验收](standards/development.md#重构验收)。
-
 | 要做的事 | 从哪里开始 |
 | --- | --- |
 | 改已有页面 | [模块索引](modules/README.md) → 对应功能的维护说明。输入 `npm run module:info -- agent.composer` 可直接查代码、调用方和用例 |
+| 排查卡顿或减少重复读写 | [重构验收](standards/development.md#重构验收) · [启动与常驻性能](standards/development.md#启动与常驻性能) · [高频操作复测](standards/development.md#高频操作复测) · [工作区固定样本](standards/local-first.md#固定数据复测) |
 | 新增功能 | [新增功能的流程](standards/development.md#新增功能的流程) · [接入新功能](standards/architecture.md#接入新功能) · [数据与同步](standards/local-first.md#新增模块与功能) |
 | 新增模块或命令 | [目录与依赖](standards/architecture.md#目录与依赖) · [登记与补测](standards/development.md#功能改动与测试同步) |
 | 保存数据、同步或恢复 | [数据归属与权限](standards/architecture.md#数据归属与权限) · [本机优先规范](standards/local-first.md) · [多设备同步](standards/synchronization.md) · [新增模块与功能](standards/local-first.md#新增模块与功能) |
